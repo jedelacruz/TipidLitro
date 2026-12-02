@@ -13,6 +13,7 @@ Gabarito, Onest and Martian Mono (SIL OFL 1.1) have no Philippine peso sign (U+2
 
 Requires: python -m pip show fonttools  (fontTools >= 4).  Usage: npm run fonts
 """
+import sys
 from pathlib import Path
 from fontTools.ttLib import TTFont
 from fontTools.pens.ttGlyphPen import TTGlyphPen
@@ -29,7 +30,10 @@ LICENSES = ROOT / 'public' / 'fonts'
 FONTS = [
     ('gabarito', '600SemiBold', 'Gabarito_600SemiBold', 'Gabarito TL', 'SemiBold', False),
     ('gabarito', '700Bold', 'Gabarito_700Bold', 'Gabarito TL', 'Bold', False),
+    ('gabarito', '800ExtraBold', 'Gabarito_800ExtraBold', 'Gabarito TL', 'ExtraBold', False),
+    ('gabarito', '900Black', 'Gabarito_900Black', 'Gabarito TL', 'Black', False),
     ('onest', '400Regular', 'Onest_400Regular', 'Onest TL', 'Regular', False),
+    ('onest', '500Medium', 'Onest_500Medium', 'Onest TL', 'Medium', False),
     ('onest', '600SemiBold', 'Onest_600SemiBold', 'Onest TL', 'SemiBold', False),
     ('martian-mono', '400Regular', 'MartianMono_400Regular', 'Martian Mono TL', 'Regular', True),
     ('martian-mono', '600SemiBold', 'MartianMono_600SemiBold', 'Martian Mono TL', 'SemiBold', True),
@@ -138,6 +142,8 @@ def rename(font, family, style):
 
 
 def main():
+    if hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(encoding='utf-8')  # Windows consoles default to cp1252
     OUT_TTF.mkdir(parents=True, exist_ok=True)
     OUT_MOBILE.mkdir(parents=True, exist_ok=True)
     LICENSES.mkdir(parents=True, exist_ok=True)

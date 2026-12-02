@@ -1,6 +1,6 @@
-# TipidLitro design plan: "Pump Window" soft UI
+# TipidLitro design plan: v2 "bold soft UI"
 
-Status: **approved and implemented** on branch `design/neumorphism-orange`. Short reference: [`DESIGN.md`](../DESIGN.md). Media slots: [`MEDIA.md`](MEDIA.md).
+Status: v1 implemented on `design/neumorphism-orange`; **v2 in progress on `design/v2-bold`** (sections 1–2 are v2; later sections describe v1 structure that v2 keeps). Short reference: [`DESIGN.md`](../DESIGN.md). Media slots: [`MEDIA.md`](MEDIA.md).
 
 Two places where the build differs from this plan:
 - woff2 files are written with `wawoff2` (WebAssembly, no install script) instead of `ttf2woff2`. It does the same job, and nothing has to be compiled on a fresh clone.
@@ -19,131 +19,29 @@ This is a design upgrade only. Every feature, API route and behavior in README.m
 
 ---
 
-## 1. Direction
+## 1. v2 direction: "bold soft UI" (replaces the v1 "Pump Window" style)
 
-### The idea
-A fuel pump has one thing everyone looks at: **the digit window**, a recessed panel where the peso amount rolls up. That's the one bold element of this design. The peso total on the Trip Planner (and the big prices on Prices and Price Watch) sits in a **sunken "pump window"**: an inset neumorphic panel with large Martian Mono digits that count up when the result arrives. The rest of the UI stays quiet and disciplined around it.
+v1 shipped as a recolor: cream controls on cream cards on a cream page, so nothing led the eye (see `docs/references/current-ui.png`). v2 keeps neumorphism only for things you press, and puts them on the bold, high-contrast structure of the Fuel Finder references (`docs/references/ref-fuelfinder-*.jpg`), with Fuel Buddy's warmth (`ref-fuelbuddy.jpg`) for the landing, auth, onboarding and splash.
 
-### Soft UI, used selectively
-- **Raised** (paired light and dark shadows): only things you can touch, plus one or two key containers per page. That means buttons, vehicle tiles, route options, KPI and price tiles, the bottom nav, the chat button, and the planner panel and result card.
-- **Inset (pressed):** active and selected states (selected tab, segmented option, chip, toggle, vehicle tile and route option), input fields (shown as wells), and the pump window.
-- **Flat:** tables, charts, long text, the news list, the glossary, admin data and the map. These sit directly on the sand background, separated by space and a hairline where needed. They aren't boxed in cards.
-- This avoids the generic "everything is an identical rounded card" look. Depth tells you what you can interact with.
-
-### Accessibility guardrails
-- All text meets WCAG AA (4.5:1, or 3:1 for text ≥ 24 px, or ≥ 18.66 px bold). I checked every text token against every surface it sits on (table in section 2).
-- **Inputs, buttons, chips and toggles keep a 1 px edge** at ≥ 3:1 against the surface around them, so they still read as controls without the shadow (WCAG 1.4.11).
-- **Primary actions are solid orange** (`#F26A1B`) with dark-brown ink (5.6:1) and a 1 px deep-orange edge (`#C4520D`, 3.8:1 against the background), not just extruded.
-- **Focus ring:** 2 px solid ring plus a 2 px offset in `--focus` (5.1:1 light, 9.1:1 dark). It's never removed, and it stays visible on inset states.
-- Meaning never relies on color alone: ▲/▼ glyphs and the words "hike" and "rollback" go with the red and green.
-- Targets are at least 44 × 44 px on touch, with 8 px between them.
-
-### What I checked against "generic AI defaults" (frontend-design review step)
-| Risk | Decision |
-|---|---|
-| Cream + terracotta + serif (a common generated look) | The brief pins cream and orange, so I keep them. To stay distinct, I use a **sand** base (`#F1E7DA`, warmer and more yellow than a gray-cream), a saturated **fuel orange** instead of clay, **no serif**, and the pump window as the signature element. |
-| All-caps tracked eyebrow labels | Removed. The app has 6 uppercase rules on the web and 4 on mobile (`.section-title`, `.stat .k`, `th`, `.badge`, …). Labels become sentence-case Onest 600. |
-| Monospace for small data labels | Martian Mono only for **big numbers and prices** (₱ totals, liters, km, price tiles, route costs). Small labels stay in Onest. |
-| Identical cards with one shadow everywhere | Three depth levels plus flat data areas. Radius scales with hierarchy (10/16/24). |
-| `→` on buttons, gradient buttons, glass | None. The current `.welcome` gradient and the topbar `backdrop-filter` blur are removed. |
-| Emoji as icons | 41 emoji uses (17 files, web and mobile) get replaced with SVG icons or illustrations. |
-| Fade-in on every section | No scroll or entrance animation. Motion only answers what you do, plus one moment: the result reveal and count-up. |
-
-The ui-ux-pro-max `--design-system` search suggested "Aurora UI", Plus Jakarta Sans and scroll storytelling. I rejected all three because the brief pins the style and bans that font, and storytelling is a Persuade pattern. I kept its UX rules: contrast, 44 px targets, CLS, reduced motion, no emoji, and its neumorphism checklist (radius 12–16, two-layer shadows, 150 ms press).
-
----
+- **Why the references read as real products:** one loud accent used for a job (selected filter, primary action, locality), not for decoration; dense rows where the price is the biggest thing on the card; uppercase small addresses; a strict rhythm of pill controls; color that means something (green = cheapest, red = expensive).
+- **Why current-ui reads as generated:** one surface tone everywhere, every element raised the same amount, orange tints instead of orange fills, a mono face on every small number, and soft shadows doing the job that contrast should do.
+- **Base is neutral, not cream:** light `#ECEDF0` (shade `#C5C9D1`, highlight `#FFFFFF`), dark `#111113` (shade `#050506`, highlight `#1D1D21`). Data sits on flat cards (`#FFFFFF` / `#1A1A1E`) with a hairline and at most a 1–2 px shadow.
+- **Neumorphic = pressable only:** vehicle and fuel tiles, chips and segmented tracks, toggles, icon buttons, the bottom nav, floating pills, steppers, the result dial and landing feature tiles. Station cards, lists, news, charts, tables, admin, modals and sheets stay flat.
+- **Guardrails:** every control also has a visible 1 px edge; selected = solid orange fill with `#111` text; pressed = inset + `scale(.97)`; focus = 2 px orange ring with offset; all text meets WCAG AA in both themes (`npm run tokens` output was checked pair by pair).
+- **Orange `#F25C0A`** fills the one primary action per area, the selected chip and the active segment; secondary pills get a 1.5 px orange outline; small orange text uses `--brand-strong` (`#B23F00` light, `#FF8540` dark). White on orange is only for 40 px+ headlines (3.3:1, large text).
+- **Type works harder:** Gabarito 800 for headings and prices, 900 for landing/auth/splash headlines; Onest 400/500/600 for UI; tabular figures from the fonts themselves (Martian Mono is gone from the web UI).
+- **One gradient only:** the PriceRangeBar (green → amber → red). The splash, landing hero and auth panel use solid orange with a white curve, in both themes.
+- **Motion answers actions:** presses spring back, indicators slide, the ₱ total counts up, results rise in once, the route draws, pins drop. Illustrations animate only on the landing, splash, loaders and empty states, pause off-screen, and stay still under reduced motion.
+- **Themes:** light is the default for every visitor; dark is opt-in from the theme button and remembered. A screen is always fully one theme (the diagonal split in the Fuel Finder store image is marketing, not UI).
 
 ## 2. Tokens
 
-There's one source of truth, **`design/tokens.json`**. **`npm run tokens`** (`scripts/build-tokens.mjs`, plain Node with no dependencies) rewrites:
-- the block between `/* tokens:start */` and `/* tokens:end */` at the top of `public/css/app.css` (`:root`, the `prefers-color-scheme: dark` block and `[data-theme="dark"]`, so the three stay in sync automatically)
-- `LIGHT`, `DARK`, `SERIES`, `TYPE`, `SPACE`, `RADIUS`, `SHADOW` and `MOTION` in `mobile/src/lib/theme.js`, between the same markers. Hand-written exports such as `ThemeContext`, `useTheme` and `BRAND_COLORS` stay outside the markers.
+All values live in [`design/tokens.json`](../design/tokens.json) and are generated into `public/css/app.css` and `mobile/src/lib/theme.js` by `npm run tokens`:
+- color per theme (`bg`, `surface`, `card`, `well`, `brand*`, `hero`, text ramp, `edge` for 3:1 control boundaries, `line` and `hairline`, meaning colors);
+- shadows per theme: `neu-raise-sm`, `neu-raise`, `neu-raise-lg`, `neu-inset`, `neu-inset-sm`, `neu-inset-brand`, `flat-card`, `float`;
+- type scale `xs` 12 → `3xl` 60, weights 400–900; radius `pin` 8, `sm` 12, `md` 16 (cards), `tile` 20, `pill`;
+- motion: `fast` 120 ms, `base` 200 ms, `slow` 320 ms, `ease-out`, `ease-in-out`, a CSS `linear()` spring for sheets and presses, and native spring configs for Reanimated.
 
-The existing token names (`--brand`, `--brand-strong`, `--surface`, `--muted`, …) stay, so view code keeps working. New tokens are added next to them.
-
-### 2.1 Color
-
-Contrast ratios are text on background / on raised surface / on sunken well / on peach selected.
-
-| Token | Light | AA (bg / surf / well / peach) | Dark | AA (bg / surf / well / peach) | Use |
-|---|---|---|---|---|---|
-| `--bg` | `#F1E7DA` sand | — | `#26201B` charcoal-brown | — | page base, same as neumorphic "material" |
-| `--surface` | `#F6EEE4` | — | `#2D2620` | — | raised elements |
-| `--well` (new) | `#E9DDCD` | — | `#1F1A16` | — | inset: inputs, pump window, pressed states |
-| `--brand` | `#F26A1B` | fill only (2.5) | `#FF8A3D` | 6.9 / 6.4 / 7.4 / 5.4 | solid primary fills, large display, icons |
-| `--brand-strong` | `#A3440A` | 5.1 / 5.4 / 4.6 / 4.8 | `#FF9A57` | 7.7 / 7.1 / 8.2 / 6.0 | small orange text, links, active labels |
-| `--brand-ink` | `#2A1606` | 5.6 on brand | `#1F0E02` | 8.0 on brand | text on solid orange |
-| `--brand-edge` (new) | `#C4520D` | 3.8 vs bg | `#FFA566` | — | 1 px edge of primary buttons |
-| `--brand-soft` (peach) | `#FDDCC4` | — | `#4A2C18` | — | selected and soft-highlight background |
-| `--text` | `#2A1E16` | 13.3 / 14.1 / 12.1 / 12.5 | `#F5EBE1` | 13.7 / 12.7 / 14.7 / 10.7 | body text |
-| `--muted` | `#64503F` | 6.2 / 6.6 / 5.7 / 5.9 | `#C9B5A5` | 8.2 / 7.6 / 8.7 / 6.4 | secondary text |
-| `--faint` | `#6F594A` | 5.4 / 5.7 / 4.9 / 5.1 | `#B39D8A` | 6.2 / 5.8 / 6.7 / 4.9 | tertiary text (still AA) |
-| `--edge` (new) | `#97826D` | 3.0 vs bg, 3.2 vs surf | `#85725F` | ≥ 3.0 vs surf | 1 px control outline |
-| `--hairline` (was `--border`) | `#E2D4C3` | decorative | `#3A3129` | decorative | dividers in flat areas |
-| `--up` / `--red` | `#A82E25` | 5.6 / 5.9 / 5.1 / 5.3 | `#FF8A7A` | 7.0 / 6.5 / 7.5 / 5.5 | ▲ hikes, errors |
-| `--down` / `--green` | `#276A2B` | 5.4 / 5.7 / 4.9 / 5.1 | `#6FCF7C` | 8.4 / 7.7 / 9.0 / 6.5 | ▼ rollbacks, savings |
-| `--amber` | `#87510A` | 5.4 / 5.7 / 4.9 / 5.1 | `#F2B84B` | 9.0 / 8.3 / 9.6 / 7.1 | warnings |
-| `--red-soft` / `--green-soft` / `--amber-soft` | `#F6D9D2` / `#D9EBD4` / `#F5E2BF` | — | `#3D2420` / `#1F3321` / `#3A2C14` | — | alert and verdict backgrounds |
-| `--focus` (new) | `#A3440A` | 5.1 | `#FFB27A` | 9.1 | focus ring |
-
-**Removed from the UI chrome:** `--blue`, `--blue-soft` and `--navy`. Info alerts become peach and the B pin becomes `--text` brown. **Kept as data colors:** the oil-company `BRAND_COLORS` for station pins. Those are the companies' own identity colors, so pins pick white or dark ink automatically for contrast (Shell yellow gets dark ink).
-
-**Chart series (warm-first):** RON91 `#E8651A` orange · RON95 `#8A4B23` brown · RON97/100 `#C79A1E` gold · Diesel `#3F7F78` muted teal · Diesel+ `#9C4F6B` plum · Kerosene `#6E7F3A` olive · other `#8C7B6D`. Dark mode uses lighter versions of the same hues. I'll run the palette through the dataviz skill's validator for color-blind separation before using it. Red and green are kept out of the series so they only ever mean hike and rollback.
-
-**NCR heat map:** sequential scale from peach to deep orange (light) and from deep brown to bright orange (dark). Cell text switches between `--text` and `--brand-ink` per cell to stay AA.
-
-### 2.2 Type
-
-| Role | Font | Weights | Why |
-|---|---|---|---|
-| Headings, display, nav, buttons | **Gabarito** | 700 (600 for buttons and nav) | Geometric with round terminals and a friendly, slightly chunky character that matches soft rounded UI. It isn't on the overused list. |
-| Body and UI | **Onest** | 400, 600 | Open shapes with a large x-height, and it stays readable at 12–14 px on cheap screens. It has **tabular figures (`tnum`)** for tables, and Latin-ext covers ñ. |
-| Prices and big numbers | **Martian Mono** | 400, 600 | Monospaced digits don't jitter during the count-up, and it has a slightly squared, instrument-panel feel that fits the pump window. Used only at 20 px and above, plus route and price tiles. |
-
-That's three weights across the system (400 / 600 / 700). All three fonts are SIL OFL 1.1.
-
-**Finding: none of the three fonts has a ₱ glyph, and none has ▲ or ▼.** I checked both the Fontsource web files and the full Google TTFs. Without a fix, every peso sign falls back to a system font, so it would look wrong next to Martian Mono in exactly the place that matters most. My fix is to keep the fonts but add the glyphs ourselves: `scripts/build-fonts.py` (fontTools, run once, output committed) subsets each weight to Latin + Latin-ext and **adds a ₱ built from the font's own `P` with two crossbars drawn at its stroke weight**, plus ▲, ▼ and ₂ (for CO₂). It then writes:
-- `public/fonts/*.woff2` (web)
-- `mobile/assets/fonts/*.ttf` (mobile)
-
-The modified fonts are renamed "Gabarito TL", "Onest TL" and "Martian Mono TL", as the OFL requires for modified versions. If you'd rather not patch fonts, the fallback is a tiny `unicode-range` face with ₱▲▼ taken from Noto Sans (OFL). It's simpler, but the ₱ wouldn't match Martian Mono.
-
-**Loading (web):** six woff2 files, about 15–20 KB each for Latin. I preload the two main weights (Onest 400 and Gabarito 700), use `font-display: swap` with size-adjusted fallbacks to reduce layout shift, and add all six to the service-worker shell cache (cache version bumped).
-**Loading (mobile):** the same TTFs through `expo-font` (already installed), using `useFonts` in the root layout while the splash screen stays up.
-
-**Type scale** (6 steps, as CSS variables and as `TYPE` on mobile):
-
-| Token | Size / line height | Font | Use |
-|---|---|---|---|
-| `--fs-xs` | 12.5 / 16 | Onest 600 | captions, tile labels, chart source line |
-| `--fs-sm` | 14 / 20 | Onest 400/600 | secondary text, tables, chips, buttons (small) |
-| `--fs-md` | 16 / 24 | Onest 400 | body, inputs (16 px also stops iOS from zooming into inputs) |
-| `--fs-lg` | 20 / 26 | Gabarito 700 · Martian Mono 600 for numbers | section titles, tile values, route costs |
-| `--fs-xl` | 28 / 34 | Gabarito 700 · Martian Mono 600 | page titles, price-tile prices |
-| `--fs-2xl` | 44 / 48 (36 / 40 under 560 px) | Martian Mono 600 | the pump-window peso total, Watch estimate |
-
-The 101 one-off `font-size` and `fontSize` values in web and mobile code get replaced with these tokens.
-
-### 2.3 Spacing, radius, shadows, motion
-
-**Spacing (4-pt):** `--sp-1` 4 · `--sp-2` 8 · `--sp-3` 12 · `--sp-4` 16 · `--sp-5` 20 · `--sp-6` 24 · `--sp-7` 32 · `--sp-8` 48. The page gutter is 16 px on phones and 24 px on desktop.
-
-**Radius (scales with hierarchy):** `--r-sm` 10 (chips inside tiles, inputs, table wrap) · `--r-md` 16 (buttons, tiles, cards) · `--r-lg` 24 (planner panel, sheets, modals, pump window) · `--r-pill` 999 (chips, segmented controls, bottom-nav active pill).
-
-**Shadows** (light source top-left). The light-mode highlight is warm white and the shade is warm brown, never gray or black:
-
-| Token | Light | Dark |
-|---|---|---|
-| `--raise-sm` | `-3px -3px 8px #FFFAF3CC, 3px 3px 8px #96704C33` | `-2px -2px 6px #FFE2C40B, 3px 3px 8px #0000006B` |
-| `--raise` | `-6px -6px 14px #FFFAF3D9, 6px 6px 14px #96704C38` | `-4px -4px 10px #FFE2C40B, 6px 6px 14px #0000006B` |
-| `--raise-lg` | `-10px -10px 24px #FFFAF3D9, 12px 12px 28px #96704C42` | `-6px -6px 16px #FFE2C40D, 12px 12px 28px #00000080` |
-| `--inset` | `inset 3px 3px 7px #96704C38, inset -3px -3px 7px #FFFAF3CC` | `inset 3px 3px 7px #00000073, inset -2px -2px 6px #FFE2C40A` |
-| `--inset-sm` | `inset 2px 2px 4px #96704C33, inset -2px -2px 4px #FFFAF3B3` | `inset 2px 2px 4px #00000066, inset -1px -1px 3px #FFE2C40A` |
-| `--float` | `0 10px 28px #50321929` (menus, toasts, popovers stay flat and simple) | `0 10px 28px #00000080` |
-
-**Motion** (based on Emil Kowalski's design-eng skill): `--ease-out: cubic-bezier(0.23, 1, 0.32, 1)` for UI · `--ease-in-out: cubic-bezier(0.77, 0, 0.175, 1)` for on-screen movement · `--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1)` for sheets. Durations: press 140 ms · state change 180 ms · tabs and segmented controls 200 ms · toast and result reveal 220 ms · sheet 250 ms · peso count-up 250 ms. Only `transform` and `opacity` are animated, never `all`, and nothing animates in from `scale(0)` (entries start at 0.96). There is no ease-in. Under reduced motion every duration is 0 and the count-up shows the final number straight away.
-
----
 
 ## 3. Components (web `.css` and `ui.js`, mobile `ui.js`)
 
@@ -357,3 +255,14 @@ The name lives in exactly one place per platform (`MASCOT_NAME`). Copy like "Ask
 2. **New dev tooling:** the font script uses Python `fontTools` (already on your machine). Writing woff2 needs either `pip install brotli` or the `ttf2woff2` npm devDependency. I'd use the npm one, so everything stays in `package.json`.
 3. **Installed skill files:** the installers added `.claude/skills/`, `.claude/agents/` and `skills-lock.json` to the repo folder (untracked). Should I leave them out of git (recommended), or commit them so teammates get the skills too?
 4. **New `GET /media/manifest.json` route:** OK to add it? It's read-only, lists only filenames under `public/media`, and isn't under `/api`.
+
+---
+
+## 9. Ideas, not built
+Shown nowhere in the UI because the backend or data doesn't support them yet:
+- Forgot password / password reset (no reset endpoint or email sender).
+- Social sign-in (Google, Facebook).
+- Favorite stations (the star on station cards is not shown until favorites exist).
+- Station amenities (24 h, car wash, toilets) and opening hours: not in the data.
+- "Report a wrong price" on station cards: the app has community price reports, but no per-station correction flow.
+- Per-station price timestamps for "stale prices to the bottom": station prices are DOE city/brand ranges, so freshness is shown per DOE week instead.
