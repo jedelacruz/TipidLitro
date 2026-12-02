@@ -49,7 +49,7 @@ export default function News() {
       ) : null}
       {error ? <AlertBox level="danger" text={error} /> : null}
       {busy && !d ? <Loading /> : null}
-      {d && !d.items.length ? <Empty icon="📰" title="No headlines yet" text="The news job runs hourly." /> : null}
+      {d && !d.items.length ? <Empty art="empty-news" mascot="idle" title="No headlines yet" text="The news job runs every hour. Pull down to check again." /> : null}
       {d?.items.map((n) => {
         const [sym, label] = DIR[n.direction] || DIR.neutral;
         const ok = /^https?:\/\//i.test(n.url);

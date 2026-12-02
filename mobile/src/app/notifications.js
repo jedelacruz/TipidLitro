@@ -28,11 +28,11 @@ export default function Notifications() {
     return () => clearTimeout(timer);
   }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!user) return <Screen><PageHeader back bell={false} title="Notifications" /><Card><Empty icon="🔔" title="Sign in for alerts" text="Set price alerts in My Garage and they appear here." action={<Btn variant="primary" title="Sign in" onPress={() => requireAuth()} />} /></Card></Screen>;
+  if (!user) return <Screen><PageHeader back bell={false} title="Notifications" /><Card><Empty art="empty-alerts" title="Sign in for alerts" text="Set price alerts in My Garage and they appear here." action={<Btn variant="primary" title="Sign in" onPress={() => requireAuth()} />} /></Card></Screen>;
   return (
     <Screen onRefresh={refreshNotifications} refreshing={false}>
       <PageHeader back bell={false} title="Notifications" subtitle="Price alerts and new DOE data." actions={<Btn small title="Alerts" onPress={() => router.push({ pathname: '/garage', params: { tab: 'alerts' } })} />} />
-      {!notifications.items.length ? <Card><Empty icon="🔔" title="Nothing yet" text="Set price alerts in My Garage → Alerts. Matching alerts show up here (at most once per price week)." /></Card> : null}
+      {!notifications.items.length ? <Card><Empty art="empty-alerts" title="Nothing yet" text="Set price alerts in My Garage → Alerts. Matching alerts show up here (at most once per price week)." /></Card> : null}
       {notifications.items.map((n) => (
         <Pressable key={n.id} onPress={() => openLink(n.link)}>
           <Card style={!n.read_at ? { borderColor: t.brand } : null}>

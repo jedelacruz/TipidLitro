@@ -1,5 +1,6 @@
 // Fuel Prices (port of public/js/views/prices.js): official DOE prices by region in four views —
 // this week, history, by city & brand, and weekly adjustments. Any past week back to 2017 can be opened.
+import { MediaImage } from '../../components/media';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useEffect, useState } from 'react';
@@ -85,7 +86,8 @@ export default function Prices() {
 
   return (
     <Screen onRefresh={load} refreshing={false}>
-      <PageHeader title="Fuel prices" help="prices" subtitle="Official DOE pump prices — this week and every week back to 2017." />
+      <PageHeader title="Fuel prices" help="prices" subtitle="Official DOE pump prices, this week and every week back to 2017." />
+      <MediaImage slot="pricesBanner" />
       <Row between>
         <Row gap={0} style={{ flex: 1 }}>
           <Txt variant="small" tone="muted">{status?.doe?.checkedAt ? `Checked DOE ${fmt.ago(status.doe.checkedAt)}` : 'Checks DOE every hour'}</Txt>
@@ -152,9 +154,9 @@ function WeekView({ D, region, compare, pickerOpen, setPickerOpen, setWeek, setC
 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
         {s.products.map((p) => (
-          <View key={p.product} style={{ flexBasis: '46%', flexGrow: 1, backgroundColor: t.surface, borderRadius: 14, borderWidth: 1, borderColor: t.border, padding: 12, gap: 2 }}>
+          <View key={p.product} style={{ flexBasis: '46%', flexGrow: 1, backgroundColor: t.surface, borderRadius: 14, borderWidth: 1, borderColor: t.hairline, padding: 12, gap: 2 }}>
             <Txt variant="small" tone="muted" bold numberOfLines={1}>{p.label}</Txt>
-            <Text style={{ fontSize: 24, fontWeight: '800', color: t.text }}>{fmt.peso(p.common)}</Text>
+            <Text style={{ fontSize: 24, fontFamily: 'OnestTL-SemiBold', color: t.text }}>{fmt.peso(p.common)}</Text>
             <Txt variant="tiny" tone="faint">{fmt.peso(p.min)} – {fmt.peso(p.max)}</Txt>
             {p.change != null ? (
               <Txt variant="small" bold tone={p.change > 0 ? 'up' : p.change < 0 ? 'down' : 'muted'}>
@@ -238,7 +240,7 @@ function CitiesView({ D, region }) {
   const t = useTheme();
   const { data } = D; const s = data.summary;
   const [selected, setSelected] = useState(data.brands.length && data.areas.length ? 0 : null);
-  if (!data.areas.length) return <Card><Empty icon="🗺️" title="No breakdown for this week" text="DOE did not publish city-level prices for this region and week." /></Card>;
+  if (!data.areas.length) return <Card><Empty art="empty-prices" title="No breakdown for this week" text="DOE did not publish city-level prices for this region and week." /></Card>;
   const cols = COLS.filter((c) => data.areas.some((a) => a.products[c]));
   const ranges = Object.fromEntries(cols.map((c) => { const v = data.areas.map((a) => a.products[c]?.common).filter((x) => x != null); return [c, [Math.min(...v), Math.max(...v)]]; }));
   const cell = (v, bg, star) => <View style={{ backgroundColor: bg, borderRadius: 6, paddingHorizontal: 5, paddingVertical: 2 }}><Text style={{ color: t.text, fontSize: 13, fontVariant: ['tabular-nums'] }}>{v}{star ? '*' : ''}</Text></View>;
@@ -271,7 +273,7 @@ function CitiesView({ D, region }) {
 function AdjustView({ D }) {
   const [showCompanies, setShowCompanies] = useState(false);
   const { latest, weeks } = D.adj;
-  if (!weeks.length) return <Card><Empty icon="📉" title="No adjustment notices yet" text="They are imported from DOE every hour." /></Card>;
+  if (!weeks.length) return <Card><Empty art="empty-prices" title="No adjustment notices yet" text="They are imported from DOE every hour. Check back after the next Monday announcement." /></Card>;
   const w0 = weeks[0];
   const total = (k) => weeks.reduce((sum, w) => sum + (w[k] || 0), 0);
   const ws = [...weeks].reverse().slice(-26);
@@ -291,7 +293,7 @@ function AdjustView({ D }) {
       </Section>
       <Section title="Week by week" icon="trend" desc="Bars above zero are price hikes; below zero are rollbacks.">
         <BarChart height={220} labels={ws.map((w) => fmt.date(w.weekStart, { year: false }))}
-          series={[['GASOLINE', 'Gasoline', SERIES[0]], ['DIESEL', 'Diesel', SERIES[1]], ['KEROSENE', 'Kerosene', '#94a3b8']].map(([k, label, color]) => ({ label, color, data: ws.map((w) => w[k]) }))}
+          series={[['GASOLINE', 'Gasoline', SERIES[0]], ['DIESEL', 'Diesel', SERIES[1]], ['KEROSENE', 'Kerosene', SERIES[2]]].map(([k, label, color]) => ({ label, color, data: ws.map((w) => w[k]) }))}
           valueFormat={(v) => fmt.signedPeso(v)} yFormat={(v) => `₱${v.toFixed(0)}`} />
         <Txt variant="tiny" tone="faint">Last {ws.length} notices. Touch and drag on the chart to see each week.</Txt>
       </Section>

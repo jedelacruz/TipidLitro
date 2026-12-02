@@ -43,11 +43,11 @@ export function PlacePicker({ visible, onClose, onPick, title = 'Choose a place'
       {error ? <AlertBox level="danger" text={error} /> : null}
       {busy ? <ActivityIndicator color={t.brand} /> : null}
       {items.map((p, i) => (
-        <Pressable key={i} onPress={() => pick({ lat: p.lat, lng: p.lng, label: p.label })} style={{ paddingVertical: 10, borderBottomWidth: 1, borderColor: t.border }}>
+        <Pressable key={i} onPress={() => pick({ lat: p.lat, lng: p.lng, label: p.label })} style={{ paddingVertical: 10, borderBottomWidth: 1, borderColor: t.hairline }}>
           <Txt bold>{p.name || p.label}</Txt><Txt variant="small" tone="muted">{p.label}</Txt>
         </Pressable>
       ))}
-      {!q && places.length ? <><SectionTitle>Saved places</SectionTitle><Row wrap gap={6}>{places.map((pl) => <Chip key={pl.name} label={`★ ${pl.name}`} onPress={() => pick({ lat: pl.lat, lng: pl.lng, label: pl.label })} />)}</Row></> : null}
+      {!q && places.length ? <><SectionTitle>Saved places</SectionTitle><Row wrap gap={6}>{places.map((pl) => <Chip key={pl.name} label={pl.name} onPress={() => pick({ lat: pl.lat, lng: pl.lng, label: pl.label })} />)}</Row></> : null}
     </Sheet>
   );
 }
@@ -63,7 +63,7 @@ export function PriceStrip() {
   const adj = sum.latestAdjustment;
   const pick = (k) => ncr.products.find((p) => p.product === k);
   return (
-    <Pressable onPress={() => router.navigate('/prices')} style={{ backgroundColor: t.surface2, borderRadius: 12, borderWidth: 1, borderColor: t.border, padding: 10, gap: 4 }}>
+    <Pressable onPress={() => router.navigate('/prices')} style={{ backgroundColor: t.surface2, borderRadius: 12, borderWidth: 1, borderColor: t.hairline, padding: 10, gap: 4 }}>
       <Row between><Row gap={6}><Icon name="fuel" size={15} color={t.brandStrong} /><Txt variant="small" bold>NCR · week of {fmt.week(ncr.weekStart, ncr.weekEnd)}</Txt></Row>{sum._offline ? <Txt variant="tiny" tone="amber" bold>OFFLINE</Txt> : <Icon name="right" size={16} color={t.faint} />}</Row>
       <Row wrap gap={12}>
         {['RON91', 'RON95', 'DIESEL'].map((k) => pick(k) ? <Txt key={k} variant="small" tone="muted">{k === 'DIESEL' ? 'Diesel' : k} <Txt variant="small" bold>{fmt.peso(pick(k).common)}</Txt></Txt> : null)}
@@ -134,12 +134,12 @@ export function OpenInSheet({ visible, onClose, points, twoWheeler, gpx }) {
         </Pressable>
       ))}
       <Pressable onPress={async () => { await copyText(coordinatesText(points)); onClose(); }} style={{ flexDirection: 'row', gap: 12, alignItems: 'center', paddingVertical: 10 }}>
-        <View style={{ width: 34, height: 34, borderRadius: 8, backgroundColor: '#64748b', alignItems: 'center', justifyContent: 'center' }}><Icon name="copy" color="#fff" /></View>
+        <View style={{ width: 34, height: 34, borderRadius: 8, backgroundColor: t.muted, alignItems: 'center', justifyContent: 'center' }}><Icon name="copy" color="#fff" /></View>
         <View style={{ flex: 1 }}><Txt bold>Copy coordinates</Txt><Txt variant="small" tone="muted">Paste into any app or chat</Txt></View>
       </Pressable>
       {gpx ? (
         <Pressable onPress={async () => { onClose(); await shareGpx(gpx.name, points, gpx.geometry); }} style={{ flexDirection: 'row', gap: 12, alignItems: 'center', paddingVertical: 10 }}>
-          <View style={{ width: 34, height: 34, borderRadius: 8, backgroundColor: '#0f766e', alignItems: 'center', justifyContent: 'center' }}><Txt variant="tiny" bold style={{ color: '#fff' }}>GPX</Txt></View>
+          <View style={{ width: 34, height: 34, borderRadius: 8, backgroundColor: t.brandStrong, alignItems: 'center', justifyContent: 'center' }}><Txt variant="tiny" bold style={{ color: '#fff' }}>GPX</Txt></View>
           <View style={{ flex: 1 }}><Txt bold>Share GPX file</Txt><Txt variant="small" tone="muted">OsmAnd, Organic Maps, Garmin…</Txt></View>
         </Pressable>
       ) : null}
@@ -193,7 +193,7 @@ export function DateField({ value, onChange }) {
   };
   return (
     <>
-      <Pressable onPress={open} style={{ borderWidth: 1, borderColor: t.border, borderRadius: 9, paddingHorizontal: 12, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: t.surface }}>
+      <Pressable onPress={open} style={{ borderWidth: 1, borderColor: t.hairline, borderRadius: 9, paddingHorizontal: 12, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: t.surface }}>
         <Txt>{value ? fmt.date(value) : 'Today'}</Txt><Icon name="calendar" color={t.faint} />
       </Pressable>
       {Platform.OS === 'ios' ? (

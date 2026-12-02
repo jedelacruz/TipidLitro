@@ -27,11 +27,11 @@ function useStatusColors() {
   const t = useTheme();
   return { healthy: t.green, degraded: t.amber, down: t.red, idle: t.faint, client: t.blue, not_configured: t.faint };
 }
-function Dot({ status }) { const c = useStatusColors(); return <View style={{ width: 10, height: 10, borderRadius: 99, backgroundColor: c[status] || '#94a3b8' }} />; }
+function Dot({ status }) { const c = useStatusColors(); return <View style={{ width: 10, height: 10, borderRadius: 99, backgroundColor: c[status] || c.idle }} />; }
 function KV({ rows }) {
   const t = useTheme();
   return rows.map(([k, v]) => (
-    <Row key={k} between align="flex-start" style={{ borderBottomWidth: 1, borderColor: t.border, paddingVertical: 5 }}>
+    <Row key={k} between align="flex-start" style={{ borderBottomWidth: 1, borderColor: t.hairline, paddingVertical: 5 }}>
       <Txt variant="small" tone="muted" style={{ flex: 1 }}>{k}</Txt>
       {typeof v === 'string' || typeof v === 'number' ? <Txt variant="small" style={{ flex: 1.3, textAlign: 'right' }}>{v}</Txt> : <View style={{ flex: 1.3, alignItems: 'flex-end' }}>{v}</View>}
     </Row>
@@ -59,7 +59,7 @@ export default function Admin() {
   useEffect(() => { if (user?.role === 'admin') refresh(); return () => clearTimeout(timer.current); }, [user, refresh]);
 
   if (user?.role !== 'admin') {
-    return <Screen><PageHeader back title="Admin" /><Card><Empty icon="🔒" title="Admins only" text={'The first account created on the server is the admin. Others can be promoted from Users & reports, or with "npm run make-admin -- email".'} /></Card></Screen>;
+    return <Screen><PageHeader back title="Admin" /><Card><Empty art="locked" title="Admins only" text={'The first account created on the server is the admin. Others can be promoted from Users & reports, or with "npm run make-admin -- email".'} /></Card></Screen>;
   }
   const props = { D, refresh, goTab: setTab };
   return (
@@ -104,7 +104,7 @@ function Overview({ D, goTab }) {
       </Section>
       <Section title="Outbound API calls · last 24 hours" icon="bolt" desc="Every request to an outside system, per hour (UTC). Cached answers do not appear here.">
         <BarChart stacked height={200} labels={hours.map((x) => `${x.slice(11, 13)}h`)}
-          series={[...top, 'other'].map((src, i) => ({ label: src, color: i < top.length ? SERIES[i] : '#94a3b8', data: hours.map((hr) => s.integrations.callsHourly.filter((c) => c.hr === hr && (src === 'other' ? !top.includes(c.source) : c.source === src)).reduce((a, c) => a + c.n, 0)) }))}
+          series={[...top, 'other'].map((src, i) => ({ label: src, color: i < top.length ? SERIES[i] : t.faint, data: hours.map((hr) => s.integrations.callsHourly.filter((c) => c.hr === hr && (src === 'other' ? !top.includes(c.source) : c.source === src)).reduce((a, c) => a + c.n, 0)) }))}
           yFormat={(v) => String(Math.round(v))} valueFormat={(v) => `${v} calls`} />
       </Section>
       <Section title="Trips calculated · last 30 days" icon="route" desc="How many fuel-cost estimates people ran each day.">
@@ -134,7 +134,7 @@ function Integrations({ D }) {
         <HBarChart items={s.integrations.latency.map((x) => ({ label: x.source, value: x.successRate, color: x.successRate >= 90 ? t.green : x.successRate >= 50 ? t.amber : t.red, display: `${x.successRate}% of ${x.calls}` }))} />
       </Section>
       <Section title="Calls per day · last 14 days" icon="calendar" desc="Successful calls and errors per day.">
-        <BarChart stacked height={180} labels={days.map((d) => fmt.date(d.day, { year: false }))} series={[{ label: 'Successful', color: '#16a34a', data: days.map((d) => d.n - d.errors) }, { label: 'Errors', color: '#dc2626', data: days.map((d) => d.errors) }]} yFormat={(v) => String(Math.round(v))} />
+        <BarChart stacked height={180} labels={days.map((d) => fmt.date(d.day, { year: false }))} series={[{ label: 'Successful', color: t.green, data: days.map((d) => d.n - d.errors) }, { label: 'Errors', color: t.red, data: days.map((d) => d.errors) }]} yFormat={(v) => String(Math.round(v))} />
       </Section>
       {m.items.map((i) => (
         <Card key={i.key || i.name} onPress={i.client ? undefined : () => setDetail(i)}>
@@ -171,9 +171,9 @@ function IntegrationSheet({ item, onClose }) {
       {item ? <Txt variant="small" tone="muted">{item.purpose}</Txt> : null}
       {!rows ? <Loading /> : rows.error ? <AlertBox level="danger" text={rows.error} /> : !rows.length ? <Txt tone="muted">No calls logged in the last 14 days.</Txt> : (
         <>
-          <BarChart height={160} labels={rev.map((l) => fmt.ago(l.created_at))} series={[{ label: 'Response (ms)', color: SERIES[1], data: rev.map((l) => l.duration_ms) }]} barColors={rev.map((l) => (l.ok ? SERIES[1] : '#dc2626'))} yFormat={(v) => `${Math.round(v)}`} valueFormat={(v) => `${v} ms`} />
+          <BarChart height={160} labels={rev.map((l) => fmt.ago(l.created_at))} series={[{ label: 'Response (ms)', color: SERIES[1], data: rev.map((l) => l.duration_ms) }]} barColors={rev.map((l) => (l.ok ? SERIES[1] : t.red))} yFormat={(v) => `${Math.round(v)}`} valueFormat={(v) => `${v} ms`} />
           {rows.map((l) => (
-            <View key={l.id} style={{ borderBottomWidth: 1, borderColor: t.border, paddingBottom: 6 }}>
+            <View key={l.id} style={{ borderBottomWidth: 1, borderColor: t.hairline, paddingBottom: 6 }}>
               <Row between><Txt variant="small" bold>{fmt.ago(l.created_at)}</Txt><Txt variant="small" tone="muted">HTTP {l.status_code ?? '—'} · {l.duration_ms} ms</Txt></Row>
               <Txt variant="tiny" tone={l.ok ? 'green' : 'red'}>{l.ok ? 'OK' : (l.error || 'failed').slice(0, 140)}</Txt>
             </View>
@@ -208,7 +208,7 @@ function DataJobs({ D, refresh }) {
       <Section title="DOE reports by year" icon="calendar" desc="NCR weeks stored, plus reports that could not be read (usually scanned images).">
         <BarChart height={190} labels={years.map(String)} series={[
           { label: 'NCR weeks stored', color: SERIES[0], data: years.map((y) => s.data.coverage.find((c) => c.yr === y)?.weeks || 0) },
-          { label: 'Unreadable reports', color: '#94a3b8', data: years.map((y) => s.data.docs.filter((d) => d.yr === y && d.status === 'failed').reduce((a, d) => a + d.n, 0)) },
+          { label: 'Unreadable reports', color: t.faint, data: years.map((y) => s.data.docs.filter((d) => d.yr === y && d.status === 'failed').reduce((a, d) => a + d.n, 0)) },
         ]} yFormat={(v) => String(Math.round(v))} />
       </Section>
       <Section title="Job run times · last 7 days" icon="refresh" desc="Average seconds per run. Long runs are normal for history imports and the station sync.">
@@ -225,7 +225,7 @@ function DataJobs({ D, refresh }) {
       </Section>
       <Section title="Scheduled jobs" icon="refresh" desc={'Tasks the server runs on a timer to keep the database current. "Run now" starts one immediately.'}>
         {D.jobs.map((j) => (
-          <View key={j.name} style={{ borderBottomWidth: 1, borderColor: t.border, paddingBottom: 8, gap: 3 }}>
+          <View key={j.name} style={{ borderBottomWidth: 1, borderColor: t.hairline, paddingBottom: 8, gap: 3 }}>
             <Row between>
               <View style={{ flex: 1 }}><Txt bold>{j.label}</Txt><Txt variant="tiny" tone="faint">{j.name} · {j.manual ? 'manual' : `every ${j.everyHours} h`} · last {j.last ? fmt.ago(j.last.started_at) : 'never'}{!j.manual ? ` · next ${j.nextDue && new Date(j.nextDue) > new Date() ? `in ${Math.max(1, Math.round((new Date(j.nextDue) - Date.now()) / 60000))} min` : 'due'}` : ''}</Txt></View>
               {j.running ? <Badge label="running" tone="blue" /> : j.last ? <Badge label={j.last.status} tone={j.last.status === 'success' ? 'green' : 'red'} /> : null}
@@ -240,7 +240,7 @@ function DataJobs({ D, refresh }) {
       </Section>
       <Section title={`DOE documents processed (${D.docs.length})`} icon="news" desc={'Every DOE PDF the importer has seen and what happened to it. "Re-import" downloads and reads it again.'} collapsible defaultOpen={false}>
         {(showDocs ? D.docs : D.docs.slice(0, 25)).map((d) => (
-          <View key={d.id} style={{ borderBottomWidth: 1, borderColor: t.border, paddingBottom: 6, gap: 2 }}>
+          <View key={d.id} style={{ borderBottomWidth: 1, borderColor: t.hairline, paddingBottom: 6, gap: 2 }}>
             <Pressable onPress={() => WebBrowser.openBrowserAsync(d.url)}><Txt variant="small" bold numberOfLines={2}>{d.title || d.url}</Txt></Pressable>
             <Row between>
               <Txt variant="tiny" tone="muted" style={{ flex: 1 }}>{d.kind}{d.region ? ` · ${d.region}` : ''} · {d.week_start ? fmt.date(d.week_start) : '—'} · {d.rows_count} rows</Txt>
@@ -281,11 +281,11 @@ function Usage({ D }) {
         <LineChart height={150} labels={days.map((d) => fmt.date(d, { year: false }))} series={[{ label: 'Avg cost ₱', color: SERIES[1], data: days.map((d) => { const x = u.tripsDaily.find((y) => y.day === d); return x ? Math.round(x.avg_cost) : null; }) }]} valueFormat={(v) => fmt.peso(v, 0)} yFormat={(v) => `₱${Math.round(v)}`} />
       </Section>
       <Section title="Vehicle types" icon="car" desc="What people drive when they plan trips.">
-        {u.categories.length ? <Donut data={u.categories.map((r, i) => ({ label: r.category || 'unknown', value: r.n, color: SERIES[i % SERIES.length] }))} /> : <Empty icon="🚗" title="No trips yet" />}
+        {u.categories.length ? <Donut data={u.categories.map((r, i) => ({ label: r.category || 'unknown', value: r.n, color: SERIES[i % SERIES.length] }))} /> : <Empty art="empty-trips" title="No trips yet" />}
       </Section>
-      <Section title="Most-used vehicles" icon="car">{u.topVehicles.length ? <HBarChart items={items(u.topVehicles, 'name', SERIES[2])} /> : <Empty icon="🏍️" title="No trips yet" />}</Section>
-      <Section title="Trips by region" icon="pin" desc="Based on where trips start.">{u.tripRegions.length ? <HBarChart items={items(u.tripRegions, 'region', SERIES[3])} /> : <Empty icon="🗺️" title="No trips yet" />}</Section>
-      <Section title="What people ask the assistant" icon="chat" desc="Detected question type.">{u.intents.length ? <HBarChart items={items(u.intents.map((i) => ({ ...i, intent: i.intent.replace(/_/g, ' ') })), 'intent', SERIES[1])} /> : <Empty icon="💬" title="No questions yet" />}</Section>
+      <Section title="Most-used vehicles" icon="car">{u.topVehicles.length ? <HBarChart items={items(u.topVehicles, 'name', SERIES[2])} /> : <Empty art="empty-trips" title="No trips yet" />}</Section>
+      <Section title="Trips by region" icon="pin" desc="Based on where trips start.">{u.tripRegions.length ? <HBarChart items={items(u.tripRegions, 'region', SERIES[3])} /> : <Empty art="empty-trips" title="No trips yet" />}</Section>
+      <Section title="What people ask the assistant" icon="chat" desc="Detected question type.">{u.intents.length ? <HBarChart items={items(u.intents.map((i) => ({ ...i, intent: i.intent.replace(/_/g, ' ') })), 'intent', SERIES[1])} /> : <Empty art="empty-news" title="No questions yet" />}</Section>
       <Section title="Assistant questions per day" icon="chat">
         <LineChart height={160} labels={days.map((d) => fmt.date(d, { year: false }))} series={[{ label: 'Questions', color: SERIES[1], fill: true, data: days.map((d) => u.chatsDaily.find((x) => x.day === d)?.n || 0) }]} yFormat={(v) => String(Math.round(v))} />
       </Section>
@@ -316,7 +316,7 @@ function Users({ D }) {
     <>
       <Section title={`Users (${list.length})`} icon="user" desc="People with an account. Admins can open this monitor. There must always be at least one admin.">
         {list.length ? list.map((u) => (
-          <View key={u.id} style={{ borderBottomWidth: 1, borderColor: t.border, paddingBottom: 8, gap: 4 }}>
+          <View key={u.id} style={{ borderBottomWidth: 1, borderColor: t.hairline, paddingBottom: 8, gap: 4 }}>
             <Row between>
               <View style={{ flex: 1 }}><Txt bold>{u.name}{u.id === user.id ? <Txt tone="faint"> (you)</Txt> : null}</Txt><Txt variant="small" tone="muted">{u.email}</Txt></View>
               <Seg value={u.role} onChange={(r) => setRole(u, r)} items={[['user', 'User'], ['admin', 'Admin']]} />
@@ -330,7 +330,7 @@ function Users({ D }) {
       </Section>
       <Section title={`Community price reports (${reports.length})`} icon="pin" desc="Prices users reported at stations. They show on Stations for 14 days. Remove anything that looks wrong or abusive.">
         {reports.length ? reports.map((r) => (
-          <Row key={r.id} between style={{ borderBottomWidth: 1, borderColor: t.border, paddingBottom: 6 }}>
+          <Row key={r.id} between style={{ borderBottomWidth: 1, borderColor: t.hairline, paddingBottom: 6 }}>
             <View style={{ flex: 1 }}>
               <Txt variant="small" bold>{r.station || r.station_osm_id}{r.brand ? ` (${r.brand})` : ''}</Txt>
               <Txt variant="small">{r.product} · {fmt.peso(r.price)}{r.note ? ` · “${r.note}”` : ''}</Txt>
@@ -407,7 +407,7 @@ function System({ D }) {
       </Section>
       <Section title="Recent outbound calls" icon="bolt" desc="The last 60 requests to outside systems. API keys are hidden." collapsible defaultOpen={false}>
         {!log ? <Btn small title="Load calls" onPress={() => api('/admin/log?limit=60').then(setLog).catch((e) => toast(e.message, 'error'))} /> : log.map((l) => (
-          <View key={l.id} style={{ borderBottomWidth: 1, borderColor: t.border, paddingBottom: 6 }}>
+          <View key={l.id} style={{ borderBottomWidth: 1, borderColor: t.hairline, paddingBottom: 6 }}>
             <Row between><Row gap={6}><View style={{ width: 8, height: 8, borderRadius: 99, backgroundColor: l.ok ? t.green : t.red }} /><Txt variant="small" bold>{short(l.source)}</Txt></Row><Txt variant="tiny" tone="muted">{fmt.ago(l.created_at)} · {l.status_code ?? '—'} · {l.duration_ms} ms</Txt></Row>
             <Txt variant="tiny" tone="muted" numberOfLines={2}>{l.endpoint}</Txt>
             {l.error ? <Txt variant="tiny" tone="red" numberOfLines={2}>{l.error.slice(0, 160)}</Txt> : null}

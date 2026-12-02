@@ -2,12 +2,14 @@
 // likely down ₱1.75"), with the pump prices, drivers, charts, accuracy and method below.
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { BarChart, LineChart } from '../../components/charts';
-import { AlertBox, Card, Gauge, Loading, PageHeader, Row, Screen, Section, SectionTitle, Stat, StatGrid, Term, Tip, Txt } from '../../components/ui';
+import { Illustration, Mascot } from '../../components/media';
+import { AlertBox, Card, Empty, Gauge, Icon, Loading, PageHeader, Row, Screen, Section, SectionTitle, Stat, StatGrid, Term, Tip, Txt } from '../../components/ui';
+import { MASCOT_NAME } from '../../lib/media';
 import { api } from '../../lib/api';
 import { fmt } from '../../lib/format';
-import { useTheme } from '../../lib/theme';
+import { SERIES, useTheme } from '../../lib/theme';
 
 const NAMES = { GASOLINE: 'Gasoline', DIESEL: 'Diesel', KEROSENE: 'Kerosene' };
 const value = (p) => p.announced ?? p.estimate;
@@ -18,7 +20,7 @@ const tone = (v) => (v > 0.05 ? 'up' : v < -0.05 ? 'down' : undefined);
 function DriverRow({ label, sub, tip, value: v, bold }) {
   const t = useTheme();
   return (
-    <Row between align="flex-start" style={{ borderBottomWidth: 1, borderColor: t.border, paddingVertical: 6 }}>
+    <Row between align="flex-start" style={{ borderBottomWidth: 1, borderColor: t.hairline, paddingVertical: 6 }}>
       <View style={{ flex: 1, paddingRight: 8 }}>
         <Row gap={0}><Txt variant="small" bold={bold}>{label}</Txt>{tip ? <Tip text={tip} title={label} /> : null}</Row>
         {sub ? <Txt variant="tiny" tone="muted">{sub}</Txt> : null}
@@ -42,7 +44,7 @@ export default function Watch() {
   useEffect(() => { load(); }, [load]);
 
   const header = <PageHeader title="Price Watch" help="watch" subtitle="Will pump prices go up or down next Tuesday?" />;
-  if (error && !f) return <Screen onRefresh={load}>{header}<AlertBox level="warn" text={`The estimate is not available yet: ${error}`} /></Screen>;
+  if (error && !f) return <Screen onRefresh={load}>{header}<Card><Empty art="error" mascot="thinking" title="The estimate isn't ready yet" text={`${error} It needs a few weeks of DOE adjustment notices and oil prices. Pull down to try again.`} /></Card></Screen>;
   if (!f) return <Screen>{header}<Card><Loading text="Checking oil prices and past adjustments…" /></Card></Screen>;
 
   const daysLeft = Math.max(0, Math.round((new Date(`${f.targetWeekStart}T06:00:00+08:00`) - Date.now()) / 86400000));
@@ -56,9 +58,29 @@ export default function Watch() {
   return (
     <Screen onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} refreshing={refreshing}>
       {header}
-      {f._offline ? <AlertBox level="warn" text="You're offline — showing the last estimate saved on this phone." /> : null}
+      {f._offline ? <AlertBox level="warn" text="You're offline. Showing the last estimate saved on this phone." /> : null}
 
-      <Card tone="welcome">
+      {(() => {
+        const tips = [gas, dsl].filter(Boolean);
+        const verdict = tips.some((p) => p.advice.action === 'fill_now') ? 'fill_now' : tips.length && tips.every((p) => p.advice.action === 'wait') ? 'wait' : 'neutral';
+        const lead = tips.find((p) => p.advice.action === verdict) || tips[0];
+        const V = { fill_now: ['Fill up today', 'worried', 'watch-hike', t.redSoft], wait: ['Wait for Tuesday', 'happy', 'watch-rollback', t.greenSoft], neutral: ['No big change', 'idle', null, t.surface] }[verdict];
+        return (
+          <Card style={{ backgroundColor: V[3] }} accessibilityLabel={`${MASCOT_NAME}'s verdict: ${V[0]}`}>
+            <Row gap={14} align="center">
+              <Mascot state={V[1]} size={76} />
+              <View style={{ flex: 1, gap: 2 }}>
+                <Txt variant="tiny" tone="muted" bold>{announced ? 'Announced by oil companies' : `Estimate for ${when}`}</Txt>
+                <Txt variant="h1">{V[0]}</Txt>
+              </View>
+            </Row>
+            {lead ? <Txt tone="muted">{lead.advice.text}</Txt> : null}
+            {V[2] ? <Illustration name={V[2]} width={150} /> : null}
+          </Card>
+        );
+      })()}
+
+      <Card>
         <SectionTitle style={{ marginTop: 0 }}>{announced ? 'Announced by oil companies' : `Estimate · ${daysLeft === 0 ? 'today' : `in ${daysLeft} day${daysLeft > 1 ? 's' : ''}`}`}</SectionTitle>
         <Txt variant="h2">Next price change: {when}</Txt>
         {f.products.map((p) => {
@@ -67,17 +89,17 @@ export default function Watch() {
             <View key={p.product} style={{ gap: 0 }}>
               <Row gap={10}>
                 <Txt bold style={{ minWidth: 80 }}>{NAMES[p.product]}</Txt>
-                <Txt variant="h1" tone={tone(v)}>{arrow(v)} {fmt.signedPeso(v)}</Txt>
+                <Txt variant="h1" mono bold tone={tone(v)}>{arrow(v)} {fmt.signedPeso(v)}</Txt>
               </Row>
-              <Txt variant="small" tone="muted" style={{ marginLeft: 90 }}>per liter — likely {word(v)}{p.announced == null ? ` (between ${fmt.signedPeso(p.low)} and ${fmt.signedPeso(p.high)})` : ''}</Txt>
+              <Txt variant="small" tone="muted" style={{ marginLeft: 90 }}>per liter, likely {word(v) === 'up' ? 'a hike' : word(v) === 'down' ? 'a rollback' : 'about the same'}{p.announced == null ? ` (between ${fmt.signedPeso(p.low)} and ${fmt.signedPeso(p.high)})` : ''}</Txt>
             </View>
           );
         })}
         {[gas, dsl].filter(Boolean).map((p) => (
-          <View key={p.product} style={{ flexDirection: 'row', gap: 10, alignItems: 'center', backgroundColor: p.advice.action === 'fill_now' ? t.amberSoft : p.advice.action === 'wait' ? t.greenSoft : t.surface, borderRadius: 10, padding: 10 }}>
-            <Text style={{ fontSize: 24 }}>{p.advice.action === 'fill_now' ? '⛽' : p.advice.action === 'wait' ? '⏳' : '👌'}</Text>
+          <View key={p.product} style={{ flexDirection: 'row', gap: 10, alignItems: 'center', backgroundColor: p.advice.action === 'fill_now' ? t.redSoft : p.advice.action === 'wait' ? t.greenSoft : t.well, borderRadius: 16, padding: 12 }}>
+            <Icon name={p.advice.action === 'fill_now' ? 'fuel' : p.advice.action === 'wait' ? 'calendar' : 'check'} size={22} color={t.text} />
             <View style={{ flex: 1 }}>
-              <Txt variant="tiny" tone="muted" bold style={{ textTransform: 'uppercase', letterSpacing: 0.5 }}>{NAMES[p.product]} tip</Txt>
+              <Txt variant="tiny" tone="muted" bold>{NAMES[p.product]} tip</Txt>
               <Txt variant="small">{p.advice.text}</Txt>
             </View>
           </View>
@@ -94,7 +116,7 @@ export default function Watch() {
       <Section title="What it means at the pump (NCR)" icon="fuel" desc="This week's common price and what it becomes if the change happens.">
         <StatGrid>
           {f.products.map((p) => (
-            <View key={p.product} style={{ flexBasis: '100%', backgroundColor: t.surface2, borderRadius: 9, borderWidth: 1, borderColor: t.border, padding: 10, gap: 3 }}>
+            <View key={p.product} style={{ flexBasis: '100%', backgroundColor: t.surface2, borderRadius: 9, borderWidth: 1, borderColor: t.hairline, padding: 10, gap: 3 }}>
               <Txt variant="tiny" tone="faint" bold style={{ textTransform: 'uppercase' }}>{NAMES[p.product]}</Txt>
               {p.pumps.length ? p.pumps.map((x) => (
                 <Row key={x.product} between>
@@ -124,9 +146,9 @@ export default function Watch() {
       {market ? (
         <Section title="Oil price and peso charts" icon="trend" desc="Last 5 months. Touch and drag to read values." collapsible defaultOpen={false}>
           <SectionTitle>Brent crude (US$ per barrel)</SectionTitle>
-          <LineChart labels={market.brent.map((r) => fmt.date(r.date, { year: false }))} series={[{ label: 'Brent', color: '#ea580c', data: market.brent.map((r) => r.value) }]} valueFormat={(v) => `$${fmt.num(v, 2)}`} yFormat={(v) => `$${Math.round(v)}`} />
+          <LineChart labels={market.brent.map((r) => fmt.date(r.date, { year: false }))} series={[{ label: 'Brent', color: SERIES[0], data: market.brent.map((r) => r.value) }]} valueFormat={(v) => `$${fmt.num(v, 2)}`} yFormat={(v) => `$${Math.round(v)}`} />
           <SectionTitle>US dollar in pesos</SectionTitle>
-          <LineChart labels={market.usdphp.map((r) => fmt.date(r.date, { year: false }))} series={[{ label: 'USD/PHP', color: '#2563eb', data: market.usdphp.map((r) => r.value) }]} valueFormat={(v) => `₱${fmt.num(v, 2)}`} yFormat={(v) => `₱${v.toFixed(1)}`} />
+          <LineChart labels={market.usdphp.map((r) => fmt.date(r.date, { year: false }))} series={[{ label: 'USD/PHP', color: SERIES[3], data: market.usdphp.map((r) => r.value) }]} valueFormat={(v) => `₱${fmt.num(v, 2)}`} yFormat={(v) => `₱${v.toFixed(1)}`} />
         </Section>
       ) : null}
 
@@ -135,9 +157,9 @@ export default function Watch() {
           <BarChart height={220} labels={ws.map((w) => fmt.date(w, { year: false }))} valueFormat={(v) => fmt.signedPeso(v)} yFormat={(v) => `₱${v.toFixed(1)}`}
             series={[
               { label: 'Gasoline (actual)', color: 'rgba(234,88,12,0.75)', data: ws.map((w) => pick(w, 'GASOLINE', 'actual')) },
-              { label: 'Gasoline (model)', color: '#ea580c', type: 'line', data: ws.map((w) => pick(w, 'GASOLINE', 'predicted')) },
+              { label: 'Gasoline (model)', color: SERIES[0], type: 'line', data: ws.map((w) => pick(w, 'GASOLINE', 'predicted')) },
               { label: 'Diesel (actual)', color: 'rgba(14,165,233,0.75)', data: ws.map((w) => pick(w, 'DIESEL', 'actual')) },
-              { label: 'Diesel (model)', color: '#0ea5e9', type: 'line', data: ws.map((w) => pick(w, 'DIESEL', 'predicted')) },
+              { label: 'Diesel (model)', color: SERIES[1], type: 'line', data: ws.map((w) => pick(w, 'DIESEL', 'predicted')) },
             ]} />
         ) : <Txt tone="muted">Not enough history yet.</Txt>}
         <StatGrid>

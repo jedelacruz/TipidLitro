@@ -2,22 +2,26 @@
 // plain-language peso answer, with breakdown, history, hills, weather and comparison in tabs.
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Animated, Easing, PanResponder, Pressable, ScrollView, View } from 'react-native';
 import MapView, { Circle, Marker, Polyline } from 'react-native-maps';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BarChart, LineChart } from '../../components/charts';
+import { Mascot, MediaVideo, VehicleIcon, vehicleIconName } from '../../components/media';
 import { DepartureField, OpenInSheet, PlacePicker, PriceStrip, UpdateBanner } from '../../components/shared';
 import {
-  AlertBox, Badge, Btn, Card, Chip, Field, Icon, Input, Loading, PageHeader, Row, Screen, Section, SectionTitle, Seg, Select, Sheet, Stat, StatGrid, StepLabel, Tabs, Term, Tip, Toggle, Txt, toast,
+  AlertBox, Badge, Btn, Card, ChatFab, Chip, Field, Icon, Input, PageHeader, PressScale, Row, Section, SectionTitle, Seg, Select, Sheet, Skeleton, Stat, StatGrid, StepLabel, Tabs, Term, Tip, Toggle, Txt, toast,
 } from '../../components/ui';
 import { api, getServer, prefs } from '../../lib/api';
 import { useApp } from '../../lib/app-context';
 import { fmt, PRODUCT_LABELS } from '../../lib/format';
+import { MASCOT_NAME } from '../../lib/media';
 import { copyText, shareText } from '../../lib/nav';
-import { useTheme } from '../../lib/theme';
+import { FONT, MOTION, RADII, useReducedMotion, useTheme } from '../../lib/theme';
 
-const CATEGORY_GROUPS = [
-  ['Motorcycles & tricycles', ['motorcycle', 'tricycle']], ['Cars', ['car']], ['SUVs, MPVs & pickups', ['suv', 'mpv', 'pickup']], ['Vans & trucks', ['van', 'truck']], ['Jeepneys', ['jeepney']],
-];
+// Vehicle picker categories (tiles are filtered by these), same as the web.
+const VEH_CATS = [['moto', 'Motorcycle'], ['car', 'Car & SUV'], ['puv', 'Jeepney & van'], ['ev', 'Electric'], ['mine', 'My garage']];
+const catOf = (p) => (p.fuel_type === 'electric' ? 'ev' : ['motorcycle', 'tricycle'].includes(p.category) ? 'moto' : ['car', 'suv', 'mpv', 'pickup'].includes(p.category) ? 'car' : 'puv');
+const DRAWER = Easing.bezier(0.32, 0.72, 0, 1);
 const TWO_WHEEL = ['motorcycle', 'tricycle'];
 const CODING_CATS = ['car', 'suv', 'mpv', 'pickup', 'van'];
 const MANILA = { latitude: 14.5995, longitude: 120.9842, latitudeDelta: 0.35, longitudeDelta: 0.35 };
@@ -28,18 +32,91 @@ const ll = (p) => ({ latitude: p.lat, longitude: p.lng });
 function FactorRow({ label, detail, value, bold }) {
   const t = useTheme();
   return (
-    <Row between align="flex-start" style={{ borderBottomWidth: 1, borderColor: t.border, borderStyle: 'dashed', paddingBottom: 6 }}>
+    <Row between align="flex-start" style={{ borderBottomWidth: 1, borderColor: t.hairline, paddingBottom: 7 }}>
       <View style={{ flex: 1, paddingRight: 8 }}><Txt variant="small" bold={bold}>{label}</Txt>{detail ? <Txt variant="tiny" tone="muted">{detail}</Txt> : null}</View>
       <Txt variant="small" bold>{value}</Txt>
     </Row>
   );
 }
 
+/** Counts a number up over 250 ms when it changes (jumps straight to it with Reduce motion on). */
+function useCountUp(value) {
+  const reduce = useReducedMotion();
+  const [shown, setShown] = useState(value || 0);
+  const from = useRef(0);
+  useEffect(() => {
+    if (value == null) return undefined;
+    if (reduce) { setShown(value); from.current = value; return undefined; }
+    const start = from.current; const t0 = Date.now(); let raf;
+    const step = () => {
+      const k = Math.min(1, (Date.now() - t0) / MOTION.duration.count);
+      setShown(start + (value - start) * (1 - (1 - k) ** 3));
+      if (k < 1) raf = requestAnimationFrame(step); else from.current = value;
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [value, reduce]);
+  return shown;
+}
+
+/** The pump window: the peso total (counts up) with fuel, distance, time and a 4th tile. */
+function ResultCard({ R, r }) {
+  const t = useTheme();
+  const u = R.unit;
+  const total = useCountUp(r.totalCost);
+  const what = R.extras.total ? 'total trip cost' : `${u === 'kWh' ? 'electricity' : 'fuel'} cost${R.roundTrip ? ', round trip' : ''}`;
+  return (
+    <Card>
+      <Card tone="well" style={{ gap: 4 }}>
+        <Txt variant="small" tone="muted" bold numberOfLines={2}>{`${R.points[0].label || 'Start'} to ${R.points[R.points.length - 1].label || 'Destination'}`}</Txt>
+        <Txt accessibilityLabel={`${fmt.peso(r.totalCost)} ${what}`} numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: FONT.monoSemi, fontSize: 40, lineHeight: 46, letterSpacing: -1.5, color: t.text }}>
+          <Txt style={{ fontFamily: FONT.monoSemi, fontSize: 40, lineHeight: 46, color: t.brandStrong }}>₱</Txt>{fmt.num(total, 2)}
+        </Txt>
+        <Txt variant="small" tone="muted" bold>{what}</Txt>
+      </Card>
+      <StatGrid>
+        <Stat k={u === 'kWh' ? 'Energy' : 'Fuel'} v={`${fmt.num(r.liters, 2)} ${u}`} />
+        <Stat k="Distance" v={`${r.distanceKm} km`} />
+        <Stat k="Time" v={fmt.dur(r.durationMin)} s={`${R.conditions.traffic} traffic`} />
+        {R.splitWays > 1 ? <Stat k="Each person" v={fmt.peso(r.perPerson)} /> : r.monthly ? <Stat k="Per month" v={fmt.peso(r.monthly, 0)} s={`${R.tripsPerWeek} trips/week`} /> : <Stat k="CO₂" v={`${fmt.num(r.co2Kg)} kg`} />}
+      </StatGrid>
+    </Card>
+  );
+}
+
 export default function Planner() {
   const t = useTheme();
+  const insets = useSafeAreaInsets();
+  const reduce = useReducedMotion();
   const params = useLocalSearchParams();
   const { presets, user, location, locate, requireAuth } = useApp();
   const mapRef = useRef(null);
+  const scrollRef = useRef(null);
+  const [resultsY, setResultsY] = useState(0);
+  const [vehCat, setVehCat] = useState(null);
+
+  // ---------------------------------------------------------- bottom sheet over a full-height map
+  const [areaH, setAreaH] = useState(0);
+  const [snap, setSnap] = useState('half');
+  const [sheetY] = useState(() => new Animated.Value(10000));
+  const snapY = useCallback((st) => (st === 'full' ? insets.top + 8 : st === 'half' ? Math.round(areaH * 0.42) : Math.max(insets.top + 8, areaH - 196)), [areaH, insets.top]);
+  const goSnap = useCallback((st) => {
+    setSnap(st);
+    Animated.timing(sheetY, { toValue: snapY(st), duration: reduce ? 0 : MOTION.duration.sheet, easing: DRAWER, useNativeDriver: true }).start();
+  }, [sheetY, snapY, reduce]);
+  useEffect(() => { if (areaH) sheetY.setValue(snapY(snap)); }, [areaH]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [drag] = useState(() => ({ start: 0 })); // mutable drag state (not used for rendering)
+  const pan = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dy) > 4,
+    onPanResponderGrant: () => { sheetY.stopAnimation((v) => { drag.start = v; }); },
+    onPanResponderMove: (_, g) => sheetY.setValue(Math.min(snapY('peek'), Math.max(snapY('full'), drag.start + g.dy))),
+    onPanResponderRelease: (_, g) => {
+      const y = drag.start + g.dy;
+      if (g.vy > 0.5) goSnap(snap === 'full' ? 'half' : 'peek');
+      else if (g.vy < -0.5) goSnap(snap === 'peek' ? 'half' : 'full');
+      else goSnap(['full', 'half', 'peek'].reduce((a, b) => (Math.abs(snapY(b) - y) < Math.abs(snapY(a) - y) ? b : a)));
+    },
+  }), [sheetY, snapY, goSnap, snap, drag]);
 
   const [points, setPoints] = useState([null, null]);
   const [vehicleKey, setVehicleKey] = useState('preset:honda-click-125');
@@ -109,10 +186,19 @@ export default function Planner() {
   }, [vehicleKey, current?.name]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const chooseVehicle = (key) => { pendingKmpl.current = null; setVehicleKey(key); prefs.set('vehicleKey', key); if (key === 'custom') { setKmpl(''); setVehOpen(true); } };
-  const vehicleGroups = [
-    ...(myVehicles.length ? [{ title: 'My garage', options: myVehicles.map((v) => ({ value: `uv:${v.id}`, label: v.name, sub: `${v.kmpl} km/${v.fuel_type === 'electric' ? 'kWh' : 'L'}` })) }] : []),
-    ...CATEGORY_GROUPS.map(([title, cats]) => ({ title, options: presets.filter((p) => cats.includes(p.category)).map((p) => ({ value: `preset:${p.slug}`, label: p.name, sub: `≈ ${Math.round(((p.kmpl_city + p.kmpl_highway) / 2) * 10) / 10} km/${p.fuel_type === 'electric' ? 'kWh' : 'L'}` })) })),
-    { title: 'Other', options: [{ value: 'custom', label: 'Other — I know my km/L' }] },
+  // Category shown in the picker follows the chosen vehicle until you pick another category.
+  const keyCat = useMemo(() => {
+    const [kind, id] = vehicleKey.split(':');
+    if (kind === 'uv') return 'mine';
+    if (kind === 'preset') { const p = presets.find((x) => x.slug === id); return p ? catOf(p) : 'moto'; }
+    return null;
+  }, [vehicleKey, presets]);
+  const cat = vehCat || keyCat || 'moto';
+  const vehTiles = [
+    ...(cat === 'mine'
+      ? myVehicles.map((v) => ({ key: `uv:${v.id}`, name: v.name, eco: `${v.kmpl} km/${v.fuel_type === 'electric' ? 'kWh' : 'L'}`, icon: vehicleIconName({ category: v.category, fuel: v.fuel_type }) }))
+      : presets.filter((p) => catOf(p) === cat).map((p) => ({ key: `preset:${p.slug}`, name: p.name, eco: `${Math.round((p.kmpl_city + p.kmpl_highway) / 2)} km/${p.fuel_type === 'electric' ? 'kWh' : 'L'}`, icon: vehicleIconName({ slug: p.slug, category: p.category, fuel: p.fuel_type }) }))),
+    { key: 'custom', name: 'Other: I know my km/L', eco: 'Enter your own', icon: 'custom' },
   ];
 
   const vehiclePayload = () => {
@@ -172,10 +258,11 @@ export default function Planner() {
       setRecent(list); prefs.set('recentTrips', list);
       if (!welcomed) { setWelcomed(true); prefs.set('welcomed', true); }
       const coords = r.routes[r.recommendedIndex].geometry.map(([lng, lat]) => ({ latitude: lat, longitude: lng }));
-      setTimeout(() => mapRef.current?.fitToCoordinates(coords, { edgePadding: { top: 40, right: 40, bottom: 40, left: 40 }, animated: true }), 250);
+      setTimeout(() => mapRef.current?.fitToCoordinates(coords, { edgePadding: { top: 40, right: 40, bottom: Math.round(areaH * 0.6), left: 40 }, animated: true }), 250);
+      if (!keepSelection) { goSnap('full'); setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(0, resultsY - 12), animated: !reduce }), 320); }
     } catch (e) { setError(e.message); setResult(null); }
     setBusy(false);
-  }, [points, vehicleKey, kmpl, product, opts, elec, result, shareParams, welcomed]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [points, vehicleKey, kmpl, product, opts, elec, result, shareParams, welcomed, areaH, resultsY, goSnap, reduce]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { calcRef.current = calculate; }, [calculate]); // timers call the latest version, after follow-up state updates settle
 
   // Changing anything after a result recalculates automatically (the server caches routes and weather).
@@ -247,37 +334,48 @@ export default function Planner() {
   const initialRegion = location ? { latitude: location.lat, longitude: location.lng, latitudeDelta: 0.25, longitudeDelta: 0.25 } : MANILA;
 
   return (
-    <Screen onRefresh={() => (result ? calculate(undefined, true) : null)} refreshing={false}>
-      <PageHeader title="Plan a trip" help="plan" subtitle="Fuel cost of any trip in the Philippines" />
-      <UpdateBanner />
-      <PriceStrip />
-      {!welcomed && !result ? (
-        <Card tone="welcome">
-          <Txt variant="h3">👋 Welcome to TipidLitro</Txt>
-          <Txt tone="muted">Get your trip’s fuel cost in 3 steps:</Txt>
-          <Txt>1. Where you’re starting (or use your location){'\n'}2. Where you’re going{'\n'}3. Your vehicle — then tap <Txt bold>Calculate cost</Txt></Txt>
-          <Btn small title="Got it" onPress={() => { setWelcomed(true); prefs.set('welcomed', true); }} />
-        </Card>
-      ) : null}
-
-      {/* Map */}
-      <View style={{ height: 260, borderRadius: 14, overflow: 'hidden', borderWidth: 1, borderColor: t.border }}>
+    <View style={{ flex: 1, backgroundColor: t.bg }} onLayout={(e) => setAreaH(e.nativeEvent.layout.height)}>
+      {/* Full-height map behind the sheet */}
+      <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
         <MapView ref={mapRef} style={{ flex: 1 }} initialRegion={initialRegion} userInterfaceStyle={t.dark ? 'dark' : 'light'} showsUserLocation={Boolean(location)}
           onPress={(e) => { const c = e.nativeEvent.coordinate; setPoint(firstEmpty(), { lat: c.latitude, lng: c.longitude, label: null }, true); }}>
           {R ? R.routes.map((route, i) => (
             <Polyline key={`${i}-${i === selected}`} coordinates={route.geometry.map(([lng, lat]) => ({ latitude: lat, longitude: lng }))}
-              strokeColor={i === selected ? t.brand : '#8b8580'} strokeWidth={i === selected ? 5 : 3} lineDashPattern={i === selected ? undefined : [6, 8]} tappable onPress={() => setSelected(i)} zIndex={i === selected ? 2 : 1} />
+              strokeColor={i === selected ? t.brand : t.faint} strokeWidth={i === selected ? 5 : 3} lineDashPattern={i === selected ? undefined : [6, 8]} tappable onPress={() => setSelected(i)} zIndex={i === selected ? 2 : 1} />
           )) : null}
           {points.map((p, i) => (p ? (
-            <Marker key={`${i}-${p.lat}`} coordinate={ll(p)} draggable title={p.label || ''} pinColor={i === 0 ? 'orange' : i === points.length - 1 ? 'navy' : 'gray'}
+            <Marker key={`${i}-${p.lat}`} coordinate={ll(p)} draggable title={p.label || ''} pinColor={i === 0 ? t.brand : i === points.length - 1 ? t.text : t.muted}
               onDragEnd={(e) => { const c = e.nativeEvent.coordinate; setPoint(i, { lat: c.latitude, lng: c.longitude, label: null }, true); }} />
           ) : null))}
           {range ? <Circle center={ll(range.center)} radius={range.radiusM} strokeColor={t.brand} fillColor={`${t.brand}22`} strokeWidth={2} /> : null}
         </MapView>
-        <View pointerEvents="none" style={{ position: 'absolute', left: 8, bottom: 8, backgroundColor: t.surface, borderRadius: 99, paddingHorizontal: 10, paddingVertical: 4, borderWidth: 1, borderColor: t.border }}>
-          <Txt variant="tiny" tone="muted">{mapPoints.length < 2 ? 'Tap the map to set A → B' : 'Drag the pins to adjust'}</Txt>
+        <View pointerEvents="none" style={{ position: 'absolute', left: 12, top: insets.top + 12, backgroundColor: t.surface, borderRadius: 99, paddingHorizontal: 12, paddingVertical: 6, boxShadow: t.raiseSm }}>
+          <Txt variant="tiny" tone="muted">{mapPoints.length < 2 ? 'Tap the map to set A and B' : 'Drag the pins to adjust'}</Txt>
         </View>
       </View>
+      <ChatFab />
+
+      {/* The sheet */}
+      <Animated.View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: Math.max(0, areaH - insets.top - 8), transform: [{ translateY: sheetY }], backgroundColor: t.bg, borderTopLeftRadius: RADII.lg, borderTopRightRadius: RADII.lg, boxShadow: t.raiseLg }}>
+        <View {...pan.panHandlers}>
+          <Pressable accessibilityRole="button" accessibilityLabel={snap === 'full' ? 'Show more of the map' : 'Show more of the trip panel'} accessibilityState={{ expanded: snap === 'full' }}
+            onPress={() => goSnap(snap === 'peek' ? 'half' : snap === 'half' ? 'full' : 'peek')} style={{ height: 30, alignItems: 'center', justifyContent: 'center' }}>
+            <View style={{ width: 44, height: 5, borderRadius: 99, backgroundColor: t.edge, opacity: 0.7 }} />
+          </Pressable>
+        </View>
+        <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingTop: 0, gap: 16, paddingBottom: 140 }}>
+      <PageHeader title="Plan a trip" help="plan" subtitle="Fuel cost of any trip in the Philippines" />
+      <UpdateBanner />
+      <PriceStrip />
+      {!welcomed && !result ? (
+        <Card tone="welcome" style={{ overflow: 'hidden' }}>
+          <MediaVideo slot="heroVideo" />
+          <Row gap={12}><Mascot state="wave" size={52} /><Txt variant="h3" style={{ flex: 1 }}>Welcome to TipidLitro</Txt></Row>
+          <Txt tone="muted">Get your trip’s fuel cost in 3 steps:</Txt>
+          <Txt>1. Where you’re starting (or use your location){'\n'}2. Where you’re going{'\n'}3. Your vehicle, then tap <Txt bold>Calculate cost</Txt></Txt>
+          <Btn small title="Got it" onPress={() => { setWelcomed(true); prefs.set('welcomed', true); }} />
+        </Card>
+      ) : null}
 
       {/* Form */}
       <Card>
@@ -286,10 +384,10 @@ export default function Planner() {
           const last = i === points.length - 1;
           return (
             <Row key={i} gap={8}>
-              <View style={{ width: 26, height: 26, borderRadius: 99, backgroundColor: i === 0 ? t.brand : last ? t.navy : '#64748b', alignItems: 'center', justifyContent: 'center' }}>
-                <Txt variant="tiny" bold style={{ color: t.dark && last ? '#0f0e0d' : '#fff' }}>{i === 0 ? 'A' : last ? 'B' : i}</Txt>
+              <View style={{ width: 28, height: 28, borderRadius: 99, backgroundColor: i === 0 ? t.brand : last ? t.text : t.muted, alignItems: 'center', justifyContent: 'center', boxShadow: t.raiseSm }}>
+                <Txt variant="tiny" bold style={{ color: i === 0 ? t.brandInk : t.bg }}>{i === 0 ? 'A' : last ? 'B' : i}</Txt>
               </View>
-              <Pressable onPress={() => setPicker(i)} style={{ flex: 1, borderWidth: 1, borderColor: t.border, borderRadius: 9, paddingHorizontal: 12, minHeight: 44, justifyContent: 'center', backgroundColor: t.surface }}>
+              <Pressable accessibilityRole="button" accessibilityLabel={i === 0 ? 'Starting point' : last ? 'Destination' : `Stop ${i}`} onPress={() => setPicker(i)} style={{ flex: 1, borderWidth: 1, borderColor: t.edge, borderRadius: RADII.sm, paddingHorizontal: 12, minHeight: 44, justifyContent: 'center', backgroundColor: t.well, boxShadow: t.insetSm }}>
                 <Txt numberOfLines={1} tone={p ? undefined : 'faint'}>{p?.label || (i === 0 ? 'Starting point (e.g. Cubao)' : last ? 'Destination (e.g. Tagaytay)' : 'Stop')}</Txt>
               </Pressable>
               {i === 0 ? <Pressable accessibilityLabel="Use my location" hitSlop={6} onPress={async () => { try { const loc = await locate(); setPoint(0, { ...loc, label: null }, true); mapRef.current?.animateToRegion({ latitude: loc.lat, longitude: loc.lng, latitudeDelta: 0.08, longitudeDelta: 0.08 }); } catch (e) { toast(e.message, 'error'); } }}><Icon name="locate" size={22} color={t.brandStrong} /></Pressable> : null}
@@ -302,10 +400,23 @@ export default function Planner() {
           <Btn small icon="plus" title="Add stop" onPress={() => (points.length >= 10 ? toast('Up to 8 stops') : setPoints((cur) => [...cur.slice(0, -1), null, cur[cur.length - 1]]))} />
           <Btn small icon="swap" title="Swap" onPress={() => setPoints((cur) => [...cur].reverse())} />
         </Row>
-        {places.length ? <Row wrap gap={6}>{places.map((pl) => <Chip key={pl.name} label={`★ ${pl.name}`} onPress={() => setPoint(firstEmpty(), { lat: pl.lat, lng: pl.lng, label: pl.label })} onRemove={() => { const list = places.filter((x) => x !== pl); setPlaces(list); prefs.set('places', list); }} />)}</Row> : null}
+        {places.length ? <Row wrap gap={6}>{places.map((pl) => <Chip key={pl.name} label={pl.name} onPress={() => setPoint(firstEmpty(), { lat: pl.lat, lng: pl.lng, label: pl.label })} onRemove={() => { const list = places.filter((x) => x !== pl); setPlaces(list); prefs.set('places', list); }} />)}</Row> : null}
 
         <StepLabel n={2}>Vehicle</StepLabel>
-        <Select value={vehicleKey} groups={vehicleGroups} onChange={chooseVehicle} title="Choose your vehicle" />
+        <Seg value={cat} onChange={setVehCat} items={VEH_CATS.filter(([k]) => k !== 'mine' || myVehicles.length)} />
+        <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+          {vehTiles.map((v) => {
+            const on = v.key === vehicleKey;
+            return (
+              <PressScale key={v.key} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${v.name}, ${v.eco}`} onPress={() => chooseVehicle(v.key)}
+                style={{ width: '31%', flexGrow: 1, minHeight: 96, padding: 10, gap: 4, borderRadius: RADII.md, borderWidth: 1, borderColor: on ? t.brandEdge : t.hairline, backgroundColor: on ? t.brandSoft : t.surface, boxShadow: on ? t.insetSm : t.raiseSm }}>
+                <VehicleIcon name={v.icon} color={on ? t.brandStrong : t.muted} width={38} />
+                <Txt variant="tiny" bold numberOfLines={2}>{v.name}</Txt>
+                <Txt mono variant="tiny" tone="muted">{v.eco}</Txt>
+              </PressScale>
+            );
+          })}
+        </View>
         <Row between>
           <Row gap={0} style={{ flex: 1 }}>
             <Txt variant="small" tone="muted">{kmpl ? `≈ ${kmpl} km/${unit}` : 'Enter your km/L'} · {ev ? `electricity${elec ? ` at ₱${elec}/kWh` : ' (typical home rate)'}` : PRODUCT_LABELS[product]}</Txt>
@@ -329,9 +440,10 @@ export default function Planner() {
           </View>
         ) : null}
 
-        <Pressable onPress={() => setMoreOpen(!moreOpen)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6 }}>
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: moreOpen }} onPress={() => setMoreOpen(!moreOpen)}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 46, paddingHorizontal: 12, borderRadius: RADII.md, borderWidth: 1, borderColor: t.hairline, backgroundColor: moreOpen ? t.well : t.surface, boxShadow: moreOpen ? t.insetSm : t.raiseSm }}>
           <Icon name={moreOpen ? 'up' : 'down'} color={t.muted} />
-          <Txt bold tone="muted">More options</Txt><Txt tone="faint">(optional)</Txt>
+          <Txt bold>More options</Txt><Txt tone="faint" style={{ flex: 1 }}>(optional)</Txt>
           {changedCount ? <Badge label={`${changedCount} set`} tone="brand" /> : null}
         </Pressable>
         {moreOpen ? (
@@ -372,9 +484,16 @@ export default function Planner() {
         {recent.length ? <><SectionTitle>Recent trips</SectionTitle><Row wrap gap={6}>{recent.map((x) => <Chip key={x.title} label={x.title} onPress={() => applyParams(x.params)} />)}</Row></> : null}
       </Card>
 
-      {busy && !result ? <Card><Loading text="Finding routes and checking prices, hills and weather…" /></Card> : null}
-      {error ? <AlertBox level="danger" text={error} /> : null}
-      {R && r ? renderResults() : null}
+      <View onLayout={(e) => setResultsY(e.nativeEvent.layout.y)} style={{ gap: 16 }}>
+        {busy && !result ? (
+          <Card accessibilityLabel={`${MASCOT_NAME} is working out your trip cost`}>
+            <Card tone="well"><Row gap={14}><Mascot state="thinking" size={56} /><View style={{ flex: 1, gap: 10 }}><Txt variant="small" tone="muted">Finding routes and checking prices, hills and weather…</Txt><Skeleton width="70%" height={34} /></View></Row></Card>
+            <StatGrid>{[0, 1, 2, 3].map((k) => <View key={k} style={{ flexGrow: 1, flexBasis: '46%', gap: 8, padding: 11, borderRadius: RADII.md, backgroundColor: t.surface, boxShadow: t.raiseSm }}><Skeleton width="50%" height={10} /><Skeleton width="80%" height={18} /></View>)}</StatGrid>
+          </Card>
+        ) : null}
+        {error ? <AlertBox level="danger" text={`${error} Check both places and try again.`} /> : null}
+        {R && r ? renderResults() : null}
+      </View>
 
       <Section title="How far can my budget go?" icon="wallet" desc="Enter a peso amount to see how far your vehicle can go." collapsible defaultOpen={false}>
         <Row gap={8}><View style={{ flex: 1 }}><Input value={budget} onChangeText={setBudget} keyboardType="number-pad" placeholder="₱ 300" /></View><Btn title="Show reach" onPress={async () => {
@@ -407,7 +526,7 @@ export default function Planner() {
       <Sheet visible={sheet === 'save'} onClose={() => setSheet(null)} title="Save trip">
         <Field label="Name"><Input value={saveName} onChangeText={setSaveName} /></Field>
         <Btn title="Save" variant="primary" block onPress={async () => {
-          try { await api('/me/trips', { method: 'POST', body: { name: saveName, originLabel: R.points[0].label, destinationLabel: R.points[R.points.length - 1].label, distanceKm: r.distanceKm, cost: r.totalCost, params: shareParams() } }); setSheet(null); toast('Trip saved to My Garage'); } catch (e) { toast(e.message, 'error'); }
+          try { await api('/me/trips', { method: 'POST', body: { name: saveName, originLabel: R.points[0].label, destinationLabel: R.points[R.points.length - 1].label, distanceKm: r.distanceKm, cost: r.totalCost, params: shareParams() } }); setSheet(null); toast('Trip saved to My Garage', 'info', { mascot: 'celebrate' }); } catch (e) { toast(e.message, 'error'); }
         }} />
       </Sheet>
       <Sheet visible={sheet === 'place'} onClose={() => setSheet(null)} title="Save this place">
@@ -416,7 +535,9 @@ export default function Planner() {
         <Row wrap gap={6}>{['Home', 'Work', 'School', 'Gym'].map((n) => <Chip key={n} label={n} on={placeName === n} onPress={() => setPlaceName(n)} />)}</Row>
         <Btn title="Save" variant="primary" block onPress={savePlace} />
       </Sheet>
-    </Screen>
+        </ScrollView>
+      </Animated.View>
+    </View>
   );
 
   // ---------------------------------------------------------- results
@@ -431,31 +552,35 @@ export default function Planner() {
     const tab = tabs.some(([k]) => k === detailTab) ? detailTab : 'why';
     return (
       <>
+        <ResultCard R={R} r={r} />
         {shown.map((w, i) => <AlertBox key={i} level={w.level} text={w.text} />)}
-        {ws.length > 2 ? <Pressable onPress={() => setAllWarnings(!allWarnings)}><Txt variant="small" tone="brand" bold>{allWarnings ? 'Show fewer notes' : `Show ${ws.length - 2} more note${ws.length - 2 > 1 ? 's' : ''}`}</Txt></Pressable> : null}
+        {ws.length > 2 ? <Pressable accessibilityRole="button" style={{ minHeight: 44, justifyContent: 'center' }} onPress={() => setAllWarnings(!allWarnings)}><Txt variant="small" tone="brand" bold>{allWarnings ? 'Show fewer notes' : `Show ${ws.length - 2} more note${ws.length - 2 > 1 ? 's' : ''}`}</Txt></Pressable> : null}
         {R.routes.length > 1 ? (
           <View style={{ gap: 6 }}>
-            <SectionTitle>{R.routes.length} routes found — tap to compare</SectionTitle>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-              {R.routes.map((x, i) => (
-                <Pressable key={i} onPress={() => setSelected(i)} style={{ width: 150, padding: 10, borderRadius: 10, borderWidth: 1.5, borderColor: i === selected ? t.brand : t.border, backgroundColor: i === selected ? t.brandSoft : t.surface, gap: 3 }}>
-                  <Row wrap gap={4}>{x.tags.map((tg) => <Badge key={tg} label={tg} tone={tg === 'recommended' ? 'brand' : tg === 'fastest' ? 'blue' : 'green'} />)}{x.motorwayIssue ? <Badge label="expressway" tone="red" /> : null}</Row>
-                  <Txt variant="h3">{fmt.peso(x.totalCost)}</Txt>
-                  <Txt variant="tiny" tone="muted">{x.distanceKm} km · {fmt.dur(x.durationMin)}</Txt>
-                </Pressable>
-              ))}
+            <SectionTitle>{R.routes.length} routes found. Tap one to compare.</SectionTitle>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, padding: 4 }}>
+              {R.routes.map((x, i) => {
+                const rec = R.routes[R.recommendedIndex] || R.routes[0];
+                const d = Math.round((x.totalCost - rec.totalCost) * 100) / 100;
+                const on = i === selected;
+                return (
+                  <PressScale key={i} accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={() => setSelected(i)}
+                    style={{ width: 158, padding: 11, borderRadius: RADII.md, borderWidth: 1, borderColor: on ? t.brandEdge : t.hairline, backgroundColor: on ? t.brandSoft : t.surface, gap: 4, boxShadow: on ? t.insetSm : t.raiseSm }}>
+                    <Row wrap gap={4}>{x.tags.map((tg) => <Badge key={tg} label={tg} tone={tg === 'recommended' ? 'brand' : tg === 'cheapest' ? 'green' : 'gray'} />)}{x.motorwayIssue ? <Badge label="expressway" tone="red" /> : null}</Row>
+                    <Txt mono bold style={{ fontSize: 17, lineHeight: 22 }}>{fmt.peso(x.totalCost)}</Txt>
+                    <Txt variant="tiny" tone="muted">{x.distanceKm} km · {fmt.dur(x.durationMin)}</Txt>
+                    {x !== rec ? <Txt variant="tiny" bold tone={d < 0 ? 'down' : d > 0 ? 'up' : 'muted'}>{d === 0 ? 'Same cost' : `${d < 0 ? '▼' : '▲'} ${fmt.peso(Math.abs(d))} vs recommended`}</Txt> : null}
+                  </PressScale>
+                );
+              })}
             </ScrollView>
           </View>
         ) : null}
 
+
         <Card>
-          <SectionTitle>{`${R.points[0].label || 'Start'} → ${R.points[R.points.length - 1].label || 'Destination'}`}</SectionTitle>
-          <Row gap={8} align="flex-end" wrap>
-            <Txt variant="big" tone="brand" style={{ color: t.brand }}>{fmt.peso(r.totalCost)}</Txt>
-            <Txt tone="muted" style={{ marginBottom: 6 }}>{R.extras.total ? 'total trip cost' : `${u === 'kWh' ? 'electricity' : 'fuel'} cost${R.roundTrip ? ', round trip' : ''}`}</Txt>
-          </Row>
-          <Txt style={{ fontSize: 16, lineHeight: 23 }}>
-            Your {R.vehicle.name} from {from} to {to}{R.roundTrip ? ' and back' : ''} ({r.distanceKm} km, about {fmt.dur(r.durationMin)}) will use about {amount} — roughly <Txt bold>{fmt.peso(r.cost)}</Txt>.
+          <Txt style={{ fontSize: 16, lineHeight: 24 }}>
+            Your {R.vehicle.name} from {from} to {to}{R.roundTrip ? ' and back' : ''} ({r.distanceKm} km, about {fmt.dur(r.durationMin)}) will use about {amount}, roughly <Txt bold>{fmt.peso(r.cost)}</Txt>.
             {R.extras.total ? <Txt> With {[R.extras.toll && 'toll', R.extras.parking && 'parking', R.extras.other && 'other costs'].filter(Boolean).join(' and ')}, the total is <Txt bold>{fmt.peso(r.totalCost)}</Txt>.</Txt> : null}
             {R.splitWays > 1 ? <Txt> That’s <Txt bold>{fmt.peso(r.perPerson)}</Txt> each for {R.splitWays} people.</Txt> : null}
           </Txt>
@@ -463,12 +588,6 @@ export default function Planner() {
             <Txt variant="small" tone="muted">Price: {fmt.peso(p.price)}/{u} · </Txt>
             {p.electricity || p.custom ? <Txt variant="small" tone="muted">{p.basis}</Txt> : <><Txt variant="small" tone="muted">{p.area && p.area !== 'ALL' ? p.area : p.region} </Txt><Term k="common" label="common price" /><Txt variant="small" tone="muted"> · DOE week of {fmt.week(p.weekStart, p.weekEnd)}{p.historical ? ' (past week)' : ''}</Txt></>}
           </Row>
-          <StatGrid>
-            <Stat k={u === 'kWh' ? 'Energy' : 'Fuel'} v={`${fmt.num(r.liters, 2)} ${u}`} />
-            <Stat k="Distance" v={`${r.distanceKm} km`} />
-            <Stat k="Time" v={fmt.dur(r.durationMin)} s={`${R.conditions.traffic} traffic`} />
-            {R.splitWays > 1 ? <Stat k="Each person" v={fmt.peso(r.perPerson)} /> : r.monthly ? <Stat k="Per month" v={fmt.peso(r.monthly, 0)} s={`${R.tripsPerWeek} trips/week`} /> : <Stat k="CO₂" v={`${fmt.num(r.co2Kg)} kg`} />}
-          </StatGrid>
           {R.extras.total ? (
             <View style={{ gap: 3 }}>
               <Row between><Txt variant="small">{u === 'kWh' ? 'Electricity' : 'Fuel'}</Txt><Txt variant="small">{fmt.peso(r.cost)}</Txt></Row>
@@ -480,7 +599,7 @@ export default function Planner() {
           ) : null}
           {r.net != null ? <AlertBox level={r.net >= 0 ? 'ok' : 'warn'} text={`You keep ${fmt.peso(r.net)} of the ₱${R.earningsPerTrip} earnings (fuel and costs take ${r.fuelShare}%).`} /> : null}
           <Row wrap gap={6}>
-            <Btn small icon="external" title="Open in…" variant="primary" onPress={() => setSheet('open')} />
+            <Btn small icon="external" title="Open in…" onPress={() => setSheet('open')} />
             <Btn small icon="share" title="Share" onPress={() => shareText(summaryText(), 'TipidLitro trip')} />
             <Btn small icon="save" title="Save" onPress={async () => { if (!(await requireAuth())) return; setSaveName(`${from} → ${to}`); setSheet('save'); }} />
             <Btn small title="More" onPress={() => setSheet('more')} />
@@ -526,7 +645,7 @@ export default function Planner() {
         {yearAgo ? <Txt variant="small" tone="muted">A year ago this trip cost <Txt variant="small" bold>{fmt.peso(yearAgo.cost)}</Txt>; now {fmt.peso(now.cost)} ({fmt.signedPeso(now.cost - yearAgo.cost)}).</Txt> : null}
         {rows.length ? <Txt variant="small" tone="muted">Cheapest week: {fmt.peso(lo.cost)} ({fmt.date(lo.week)}). Priciest: {fmt.peso(hi.cost)} ({fmt.date(hi.week)}).</Txt> : null}
         <LineChart labels={rows.map((x) => fmt.date(x.week, { shortYear: true }))} series={[{ label: 'Trip cost', color: t.brand, data: rows.map((x) => x.cost), fill: true }]} valueFormat={(v) => fmt.peso(v)} yFormat={(v) => `₱${Math.round(v)}`} />
-        <Txt variant="tiny" tone="faint">{fmt.num(r.liters, 2)} L × each week’s DOE {R.costHistoryBasis || 'common price'} · {all.length} weeks since {fmt.date(all[0].week)}. Toll and parking not included.</Txt>
+        <Txt variant="tiny" tone="faint">Source: DOE, week of {fmt.date(now.week)}. {fmt.num(r.liters, 2)} L × each week’s {R.costHistoryBasis || 'common price'}, {all.length} weeks since {fmt.date(all[0].week)}. Toll and parking not included.</Txt>
       </View>
     );
   }
@@ -561,8 +680,8 @@ export default function Planner() {
       <View style={{ gap: 8 }}>
         <BarChart labels={R.comparison.map((c) => c.name.split(' ').slice(0, 2).join(' '))} series={[{ label: 'Cost', color: t.brand, data: R.comparison.map((c) => c.cost) }]} valueFormat={(v) => fmt.peso(v)} yFormat={(v) => `₱${Math.round(v)}`} height={180} />
         {R.comparison.map((c, i) => (
-          <Row key={c.slug} between style={{ borderBottomWidth: 1, borderColor: t.border, paddingBottom: 6 }}>
-            <Txt variant="small" style={{ flex: 1 }}>{i === 0 ? '🏆 ' : ''}{c.name}</Txt>
+          <Row key={c.slug} between style={{ borderBottomWidth: 1, borderColor: t.hairline, paddingBottom: 6 }}>
+            <Row gap={6} style={{ flex: 1 }}><Txt variant="small" style={{ flexShrink: 1 }}>{c.name}</Txt>{i === 0 ? <Badge label="cheapest" tone="green" /> : null}</Row>
             <Txt variant="small" tone="muted">{fmt.num(c.liters, 2)} {c.unit} · </Txt><Txt variant="small" bold>{fmt.peso(c.cost)}</Txt>
           </Row>
         ))}

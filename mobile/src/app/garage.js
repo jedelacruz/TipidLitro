@@ -1,5 +1,6 @@
 // My Garage (port of public/js/views/garage.js): vehicles, fuel log (real km/L), monthly budget,
 // price alerts and saved trips. Requires sign-in.
+import { MediaImage } from '../components/media';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, View } from 'react-native';
@@ -39,7 +40,7 @@ export default function Garage() {
     return (
       <Screen>
         <PageHeader back title="My Garage" help="garage" />
-        <Card><Empty icon="🚗" title="Your garage" text="Sign in to save vehicles, log fill-ups to measure your real km/L, set price alerts, track a monthly fuel budget, and keep your trips." action={<Btn title="Sign in or create an account" variant="primary" onPress={() => requireAuth()} />} /></Card>
+        <Card><Empty art="empty-garage" mascot="wave" title="Your garage" text="Sign in to save vehicles, log fill-ups to measure your real km/L, set price alerts, track a monthly fuel budget, and keep your trips." action={<Btn title="Sign in or create an account" variant="primary" onPress={() => requireAuth()} />} /></Card>
       </Screen>
     );
   }
@@ -47,6 +48,7 @@ export default function Garage() {
   return (
     <Screen onRefresh={reload} refreshing={false}>
       <PageHeader back title={`Hi, ${user.name.split(' ')[0]}`} help="garage" subtitle="Your vehicles, fill-ups, budget, alerts and saved trips." />
+      <MediaImage slot="garageBanner" />
       <Tabs items={TABS} value={tab} onChange={setTab} />
       {error ? <AlertBox level="danger" text={error} /> : null}
       {tab === 'overview' ? <Overview {...props} /> : tab === 'log' ? <FuelLog {...props} /> : tab === 'vehicles' ? <Vehicles {...props} /> : tab === 'alerts' ? <Alerts {...props} /> : tab === 'trips' ? <Trips {...props} /> : <Settings />}
@@ -80,7 +82,7 @@ function Overview({ vehicles, reload, version, goTab }) {
         {m.budget ? (
           <>
             <Txt variant="h2">{fmt.peso(m.budget, 0)}</Txt>
-            <View style={{ height: 10, borderRadius: 99, backgroundColor: t.surface2, overflow: 'hidden', borderWidth: 1, borderColor: t.border }}><View style={{ width: `${pct}%`, height: '100%', backgroundColor: m.cost > m.budget ? t.red : t.brand }} /></View>
+            <View style={{ height: 10, borderRadius: 99, backgroundColor: t.surface2, overflow: 'hidden', borderWidth: 1, borderColor: t.hairline }}><View style={{ width: `${pct}%`, height: '100%', backgroundColor: m.cost > m.budget ? t.red : t.brand }} /></View>
             <Txt variant="small" tone={m.cost > m.budget ? 'red' : 'muted'}>{m.cost > m.budget ? `Over by ${fmt.peso(m.cost - m.budget)}` : `${fmt.peso(m.budget - m.cost)} left`}</Txt>
           </>
         ) : <Btn small title="Set a budget" onPress={() => goTab('settings')} />}
@@ -90,7 +92,7 @@ function Overview({ vehicles, reload, version, goTab }) {
       </Section>
       <Section title="Real-world fuel economy" icon="fuel">
         {s.efficiency.length ? s.efficiency.map((e) => (
-          <View key={e.vehicleId} style={{ gap: 4, borderBottomWidth: 1, borderColor: t.border, paddingBottom: 8 }}>
+          <View key={e.vehicleId} style={{ gap: 4, borderBottomWidth: 1, borderColor: t.hairline, paddingBottom: 8 }}>
             <Row between><Txt bold>{e.name}</Txt>{e.measuredKmpl ? <Txt variant="h3">{e.measuredKmpl} km/L</Txt> : <Txt tone="muted">not enough data</Txt>}</Row>
             <Row between>
               <Txt variant="small" tone="muted" style={{ flex: 1 }}>Set to {e.statedKmpl} km/L · {e.segments.length} full-tank interval(s)</Txt>
@@ -157,7 +159,7 @@ function FuelLog({ vehicles, reload, version }) {
 function LogRow({ l, vehicle, onDelete }) {
   const t = useTheme();
   return (
-    <Row between style={{ borderBottomWidth: 1, borderColor: t.border, paddingBottom: 8 }}>
+    <Row between style={{ borderBottomWidth: 1, borderColor: t.hairline, paddingBottom: 8 }}>
       <View style={{ flex: 1 }}>
         <Row between><Txt bold>{fmt.date(l.filled_on)}</Txt><Txt bold>{fmt.peso(l.total_cost)}</Txt></Row>
         <Txt variant="small" tone="muted">{fmt.num(l.liters, 2)} L{l.full_tank ? '' : ' (partial)'} × {fmt.num(l.price_per_liter, 2)}{l.odometer_km ? ` · ${fmt.int(l.odometer_km)} km` : ''}</Txt>
@@ -214,7 +216,7 @@ function Vehicles({ vehicles, reload }) {
   return (
     <>
       <Row between><Txt variant="h2">Vehicles</Txt><Btn icon="plus" title="Add vehicle" variant="primary" small onPress={() => setEditing('new')} /></Row>
-      {!vehicles.length ? <Card><Empty icon="🏍️" title="No vehicles yet" text="Add your motorcycle, car, EV or jeepney to get personal estimates." /></Card> : vehicles.map((v) => (
+      {!vehicles.length ? <Card><Empty art="empty-garage" title="No vehicles yet" text="Add your motorcycle, car, EV or jeepney to get personal estimates." /></Card> : vehicles.map((v) => (
         <Card key={v.id}>
           <Row between><Txt bold style={{ flex: 1 }}>{v.name}</Txt>{v.is_default ? <Badge label="default" tone="brand" /> : null}</Row>
           <Txt variant="small" tone="muted">{CATS.find((c) => c[0] === v.category)?.[1] || v.category} · {PRODUCT_LABELS[v.product] || v.product}{v.engine_cc ? ` · ${v.engine_cc} cc` : ''}{v.plate_digit != null ? ` · plate …${v.plate_digit}` : ''}</Txt>
@@ -266,7 +268,7 @@ function Alerts({ reload, version }) {
       </Section>
       <Section title="Your alerts">
         {error ? <AlertBox level="danger" text={error} /> : !list ? <Loading /> : list.length ? list.map((a) => (
-          <Row key={a.id} between style={{ borderBottomWidth: 1, borderColor: t.border, paddingBottom: 8 }}>
+          <Row key={a.id} between style={{ borderBottomWidth: 1, borderColor: t.hairline, paddingBottom: 8 }}>
             <View style={{ flex: 1 }}><Txt bold>{a.description}</Txt><Txt variant="tiny" tone="faint">{a.last_triggered ? `Last fired for ${fmt.date(a.last_triggered)}` : 'Not triggered yet'}</Txt></View>
             <Btn small variant="ghost" icon="trash" onPress={async () => { await api(`/me/alerts/${a.id}`, { method: 'DELETE' }); reload(); }} />
           </Row>
@@ -281,7 +283,7 @@ function Trips({ reload, version }) {
   const [list, error] = useLoad('/me/trips', version);
   if (error) return <AlertBox level="danger" text={error} />;
   if (!list) return <Loading />;
-  if (!list.length) return <Card><Empty icon="🗺️" title="No saved trips" text="Plan a trip and press Save to keep it here." action={<Btn title="Plan a trip" variant="primary" onPress={() => router.navigate('/')} />} /></Card>;
+  if (!list.length) return <Card><Empty art="empty-trips" title="No saved trips" text="Plan a trip and press Save to keep it here." action={<Btn title="Plan a trip" variant="primary" onPress={() => router.navigate('/')} />} /></Card>;
   return list.map((tr) => {
     let p = {};
     try { p = Object.fromEntries(Object.entries(JSON.parse(tr.payload)).filter(([, v]) => v != null && v !== '').map(([k, v]) => [k, String(v)])); } catch { /* bad payload */ }

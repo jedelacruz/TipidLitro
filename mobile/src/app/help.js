@@ -3,7 +3,9 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
+import { Illustration, MediaImage, MediaVideo } from '../components/media';
 import { Btn, Card, Icon, PageHeader, Row, Screen, Section, Sheet, Txt } from '../components/ui';
+import { MASCOT_NAME } from '../lib/media';
 import { useApp } from '../lib/app-context';
 import { ADMIN_TERMS, FAQ, GLOSSARY, HELP } from '../lib/glossary';
 import { useTheme } from '../lib/theme';
@@ -23,7 +25,7 @@ function Faq({ q, a }) {
   const t = useTheme();
   const [open, setOpen] = useState(false);
   return (
-    <Pressable onPress={() => setOpen(!open)} style={{ borderBottomWidth: 1, borderColor: t.border, paddingVertical: 10, gap: 4 }}>
+    <Pressable onPress={() => setOpen(!open)} style={{ borderBottomWidth: 1, borderColor: t.hairline, paddingVertical: 10, minHeight: 44, gap: 4 }}>
       <Row between><Txt bold style={{ flex: 1 }}>{q}</Txt><Icon name={open ? 'up' : 'down'} color={t.faint} /></Row>
       {open ? <Txt variant="small" tone="muted">{a}</Txt> : null}
     </Pressable>
@@ -39,13 +41,16 @@ export default function Help() {
     <Screen>
       <PageHeader back title="Help" subtitle="Quick answers, the words we use, and how TipidLitro works." />
       <Card tone="welcome">
+        <Illustration name="help" width={170} />
         <Txt variant="h3">New here?</Txt>
-        <Txt tone="muted">See the short intro again, or just ask the assistant (orange chat button). Every screen also has a ? button that explains it.</Txt>
+        <Txt tone="muted">{`See the short intro again, or just ask ${MASCOT_NAME} (the button in the corner). Every screen also has a ? button that explains it.`}</Txt>
         <Row wrap gap={6}>
           <Btn small variant="primary" title="Show the intro again" onPress={() => { resetOnboarding(); router.navigate('/'); }} />
           <Btn small icon="chat" title="Ask a question" onPress={() => router.push('/chat')} />
         </Row>
       </Card>
+
+      <Section title="Watch how it works" icon="route"><MediaVideo slot="onboardingVideo" /></Section>
 
       <Section title="How to use each screen" icon="help">
         <Row wrap gap={8}>
@@ -108,6 +113,10 @@ export default function Help() {
           </>
         ) : null}
       </Sheet>
+      <Section title="Who made this" icon="user">
+        <MediaImage slot="aboutTeamPhoto" />
+        <Txt variant="small" tone="muted">Built for INTE 301 (Smart Cities and Sustainable Transportation) to support SDG 11: knowing what a trip really costs helps people budget, carpool and choose cheaper routes and stations.</Txt>
+      </Section>
     </Screen>
   );
 }
