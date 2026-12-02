@@ -1,6 +1,8 @@
 // Integration Monitor (admins): a tabbed dashboard — overview, integrations, data & jobs, usage,
 // users & reports, tools, and system — with charts and plain explanations of each part.
-import { REGIONS, SERIES_COLORS, alertBox, api, clear, empty, fmt, h, icon, loading, makeChart, modal, setQuery, state, toast } from '../lib.js';
+import { REGIONS, SERIES_COLORS, alertBox, api, clear, empty, fmt, h, icon, loading, makeChart, modal, setQuery, state, themeColors, toast } from '../lib.js';
+
+const tc = () => themeColors();
 import { kpi, pageHeader, section, tabBar, term, tip } from '../ui.js';
 
 const STATUS_TEXT = { healthy: 'Healthy', degraded: 'Some errors', down: 'Failing', idle: 'No calls yet', client: 'Runs in the browser', not_configured: 'No API key' };
@@ -31,9 +33,10 @@ const dur = (s) => (s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.round(s /
 
 export async function render(root, params) {
   if (state.user?.role !== 'admin') {
-    root.append(h('div', { class: 'card' }, empty('🔒', 'Admins only', 'The first account created on this server is the admin. Others can be promoted from Users & reports, or with "npm run make-admin -- email".')));
+    root.append(h('div', { class: 'card' }, empty('locked', 'Admins only', 'The first account created on this server is the admin. Others can be promoted from Users & reports, or with "npm run make-admin -- email".')));
     return undefined;
   }
+  root.classList.add('dense'); // admin: lighter soft UI, flatter and denser
   let tab = TABS.some(([k]) => k === params.tab) ? params.tab : 'overview';
   let timer = null;
   const charts = [];
@@ -105,7 +108,7 @@ export async function render(root, params) {
     const series = [...top, 'other'];
     chart(callsCanvas, {
       type: 'bar',
-      data: { labels: hours.map((x) => `${x.slice(11, 13)}:00`), datasets: series.map((src, i) => ({ label: src, backgroundColor: i < 6 ? SERIES_COLORS[i] : '#94a3b8', data: hours.map((hr) => s.integrations.callsHourly.filter((c) => c.hr === hr && (src === 'other' ? !top.includes(c.source) : c.source === src)).reduce((a, c) => a + c.n, 0)) })) },
+      data: { labels: hours.map((x) => `${x.slice(11, 13)}:00`), datasets: series.map((src, i) => ({ label: src, backgroundColor: i < 6 ? SERIES_COLORS[i] : tc().edge, data: hours.map((hr) => s.integrations.callsHourly.filter((c) => c.hr === hr && (src === 'other' ? !top.includes(c.source) : c.source === src)).reduce((a, c) => a + c.n, 0)) })) },
       options: { scales: { x: { stacked: true, ticks: { maxTicksLimit: 12 } }, y: { stacked: true, title: { display: true, text: 'calls (UTC hour)' } } } },
     });
     const days = [...Array(30)].map((_, i) => new Date(Date.now() - (29 - i) * 86400e3).toISOString().slice(0, 10));
@@ -137,20 +140,20 @@ export async function render(root, params) {
     const all = s.integrations.latency;
     chart(okCanvas, {
       type: 'bar',
-      data: { labels: all.map((x) => x.source), datasets: [{ label: 'Success %', data: all.map((x) => x.successRate), backgroundColor: all.map((x) => (x.successRate >= 90 ? '#16a34a' : x.successRate >= 50 ? '#d97706' : '#dc2626')), borderRadius: 4 }] },
+      data: { labels: all.map((x) => x.source), datasets: [{ label: 'Success %', data: all.map((x) => x.successRate), backgroundColor: all.map((x) => (x.successRate >= 90 ? tc().green : x.successRate >= 50 ? tc().amber : tc().red)), borderRadius: 4 }] },
       options: { indexAxis: 'y', plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => `${c.raw}% of ${all[c.dataIndex].calls} calls` } } }, scales: { x: { min: 0, max: 100 } } },
     });
     const days = s.integrations.callsDaily;
     chart(dayCanvas, {
       type: 'bar',
-      data: { labels: days.map((d) => fmt.date(d.day, { month: 'short', day: 'numeric' })), datasets: [{ label: 'Successful', data: days.map((d) => d.n - d.errors), backgroundColor: '#16a34a', borderRadius: 3 }, { label: 'Errors', data: days.map((d) => d.errors), backgroundColor: '#dc2626', borderRadius: 3 }] },
+      data: { labels: days.map((d) => fmt.date(d.day, { month: 'short', day: 'numeric' })), datasets: [{ label: 'Successful', data: days.map((d) => d.n - d.errors), backgroundColor: tc().green, borderRadius: 3 }, { label: 'Errors', data: days.map((d) => d.errors), backgroundColor: tc().red, borderRadius: 3 }] },
       options: { scales: { x: { stacked: true }, y: { stacked: true } } },
     });
 
     body.append(h('div', { class: 'mon' }, m.items.map((i) => h('div', { class: 'card', style: { cursor: i.client ? 'default' : 'pointer' }, title: i.client ? '' : 'Click for recent calls', onClick: () => { if (!i.client) integrationDetail(i); } },
       h('div', { class: 'row', style: { gap: '8px', flexWrap: 'nowrap' } }, h('span', { class: `status-dot st-${i.status}` }), h('b', { style: { flex: 1 } }, i.name), h('span', { class: 'badge gray' }, STATUS_TEXT[i.status])),
-      h('div', { class: 'muted', style: { fontSize: '.8rem', margin: '4px 0 8px' } }, `${i.provider} · ${i.format}`),
-      h('div', { style: { fontSize: '.84rem', marginBottom: '8px' } }, i.purpose),
+      h('div', { class: 'muted', style: { fontSize: 'var(--fs-xs)', margin: '4px 0 8px' } }, `${i.provider} · ${i.format}`),
+      h('div', { style: { fontSize: 'var(--fs-sm)', marginBottom: '8px' } }, i.purpose),
       i.client ? null : h('dl', { class: 'kv' },
         h('dt', null, 'Calls (24 h)'), h('dd', null, `${i.calls24h}${i.errors24h ? ` · ${i.errors24h} failed` : ''}`),
         h('dt', null, 'Avg response'), h('dd', null, i.avgMs != null ? `${i.avgMs} ms` : '—'),
@@ -158,7 +161,7 @@ export async function render(root, params) {
         h('dt', null, 'Answered from cache'), h('dd', null, i.cacheHits + i.cacheMisses ? `${Math.round((i.cacheHits / (i.cacheHits + i.cacheMisses)) * 100)}% (${i.cacheHits})` : '—'),
         h('dt', null, 'Last success'), h('dd', null, i.lastSuccess ? fmt.ago(i.lastSuccess) : '—'),
         i.lastError ? [h('dt', null, 'Last error'), h('dd', { class: 'code', title: i.lastError.message }, `${fmt.ago(i.lastError.at)}: ${(i.lastError.message || '').slice(0, 80)}`)] : null),
-      i.url ? h('a', { href: i.url, target: '_blank', rel: 'noopener', style: { fontSize: '.78rem' }, onClick: (e) => e.stopPropagation() }, 'Docs ', icon('external')) : null))));
+      i.url ? h('a', { href: i.url, target: '_blank', rel: 'noopener', style: { fontSize: 'var(--fs-xs)' }, onClick: (e) => e.stopPropagation() }, 'Docs ', icon('external')) : null))));
   }
 
   async function integrationDetail(i) {
@@ -168,7 +171,7 @@ export async function render(root, params) {
     try { rows = await api(`/admin/log?source=${encodeURIComponent(i.key)}&limit=40`); } catch (e) { clear(box).append(alertBox('danger', e.message)); return; }
     const canvas = h('canvas');
     clear(box).append(
-      h('p', { class: 'muted', style: { marginTop: 0, fontSize: '.88rem' } }, i.purpose),
+      h('p', { class: 'muted', style: { marginTop: 0, fontSize: 'var(--fs-sm)' } }, i.purpose),
       rows.length ? h('div', { class: 'chart-box' }, canvas) : h('p', { class: 'muted' }, 'No calls logged in the last 14 days.'),
       rows.length ? h('div', { class: 'table-wrap', style: { marginTop: '10px', maxHeight: '260px', overflow: 'auto' } }, h('table', { class: 'data' },
         h('thead', null, h('tr', null, h('th', null, 'When'), h('th', null, 'HTTP'), h('th', null, 'ms'), h('th', { class: 'left' }, 'Result'))),
@@ -177,7 +180,7 @@ export async function render(root, params) {
       const rev = [...rows].reverse();
       charts.push(makeChart(canvas, {
         type: 'bar',
-        data: { labels: rev.map((l) => fmt.ago(l.created_at)), datasets: [{ label: 'Response (ms)', data: rev.map((l) => l.duration_ms), backgroundColor: rev.map((l) => (l.ok ? SERIES_COLORS[1] : '#dc2626')), borderRadius: 3 }] },
+        data: { labels: rev.map((l) => fmt.ago(l.created_at)), datasets: [{ label: 'Response (ms)', data: rev.map((l) => l.duration_ms), backgroundColor: rev.map((l) => (l.ok ? SERIES_COLORS[1] : tc().red)), borderRadius: 3 }] },
         options: { plugins: { legend: { display: false } }, scales: { x: { ticks: { display: false } } } },
       }));
     }
@@ -203,7 +206,7 @@ export async function render(root, params) {
       type: 'bar',
       data: { labels: years, datasets: [
         { label: 'NCR weeks stored', data: years.map((y) => s.data.coverage.find((c) => c.yr === y)?.weeks || 0), backgroundColor: SERIES_COLORS[0], borderRadius: 4 },
-        { label: 'Unreadable reports', data: years.map((y) => s.data.docs.filter((d) => d.yr === y && d.status === 'failed').reduce((a, d) => a + d.n, 0)), backgroundColor: '#94a3b8', borderRadius: 4 },
+        { label: 'Unreadable reports', data: years.map((y) => s.data.docs.filter((d) => d.yr === y && d.status === 'failed').reduce((a, d) => a + d.n, 0)), backgroundColor: tc().edge, borderRadius: 4 },
       ] },
     });
     chart(jobCanvas, {
@@ -222,7 +225,7 @@ export async function render(root, params) {
           h('button', { class: 'btn', type: 'button', onClick: () => start(52) }, 'Last 1 year'),
           h('button', { class: 'btn', type: 'button', onClick: () => start(156) }, 'Last 3 years'),
           h('button', { class: 'btn primary', type: 'button', onClick: () => start('all') }, 'Everything since 2017'),
-          bj?.last ? h('span', { class: 'faint', style: { fontSize: '.8rem' } }, `Last import ${fmt.ago(bj.last.started_at)}: ${(bj.last.message || bj.last.status).slice(0, 120)}`) : null)));
+          bj?.last ? h('span', { class: 'faint', style: { fontSize: 'var(--fs-xs)' } }, `Last import ${fmt.ago(bj.last.started_at)}: ${(bj.last.message || bj.last.status).slice(0, 120)}`) : null)));
 
     // Jobs table
     body.append(section({ title: 'Scheduled jobs', icon: 'refresh', desc: 'Tasks the server runs on a timer to keep the database current. "Run now" starts one immediately.' },
@@ -231,7 +234,7 @@ export async function render(root, params) {
         h('tbody', null, D.jobs.map((j) => h('tr', null,
           h('td', null, h('b', null, j.label), h('div', { class: 'faint code' }, j.name)), h('td', null, j.manual ? 'manual' : `${j.everyHours} h`),
           h('td', null, j.last ? fmt.ago(j.last.started_at) : 'never'),
-          h('td', null, j.running ? h('span', { class: 'badge blue' }, 'running') : j.last ? h('span', { class: `badge ${j.last.status === 'success' ? 'green' : 'red'}` }, j.last.status) : '—'),
+          h('td', null, j.running ? h('span', { class: 'badge brand' }, 'running') : j.last ? h('span', { class: `badge ${j.last.status === 'success' ? 'green' : 'red'}` }, j.last.status) : '—'),
           h('td', { class: 'left code', style: { whiteSpace: 'normal', maxWidth: '380px' } }, j.last?.message || ''),
           h('td', null, j.manual ? '—' : j.nextDue ? (new Date(j.nextDue) > new Date() ? `in ${Math.max(1, Math.round((new Date(j.nextDue) - Date.now()) / 60000))} min` : 'due') : 'due'),
           h('td', null, j.manual ? null : h('button', { class: 'btn small', type: 'button', disabled: j.running, onClick: async () => { await api(`/admin/jobs/${j.name}/run`, { method: 'POST' }); toast(`${j.label}: started`); setTimeout(() => refresh(true), 800); } }, 'Run now')))))))));
@@ -289,10 +292,10 @@ export async function render(root, params) {
     });
     const pie = (canvas, rows, labelKey) => chart(canvas, { type: 'doughnut', data: { labels: rows.map((r) => r[labelKey] || 'unknown'), datasets: [{ data: rows.map((r) => r.n), backgroundColor: rows.map((_, i) => SERIES_COLORS[i % SERIES_COLORS.length]), borderWidth: 0 }] }, options: { interaction: { mode: 'nearest' }, plugins: { legend: { position: 'right' } } } });
     const barH = (canvas, rows, labelKey, color) => chart(canvas, { type: 'bar', data: { labels: rows.map((r) => r[labelKey] || 'unknown'), datasets: [{ data: rows.map((r) => r.n), backgroundColor: color, borderRadius: 4 }] }, options: { indexAxis: 'y', plugins: { legend: { display: false } } } });
-    if (u.categories.length) pie(catC, u.categories, 'category'); else catB.replaceWith(empty('🚗', 'No trips yet', ''));
-    if (u.topVehicles.length) barH(vehC, u.topVehicles, 'name', SERIES_COLORS[2]); else vehB.replaceWith(empty('🏍️', 'No trips yet', ''));
-    if (u.tripRegions.length) barH(regC, u.tripRegions, 'region', SERIES_COLORS[3]); else regB.replaceWith(empty('🗺️', 'No trips yet', ''));
-    if (u.intents.length) barH(intC, u.intents.map((i) => ({ ...i, intent: i.intent.replace(/_/g, ' ') })), 'intent', SERIES_COLORS[1]); else intB.replaceWith(empty('💬', 'No questions yet', ''));
+    if (u.categories.length) pie(catC, u.categories, 'category'); else catB.replaceWith(empty('empty-trips', 'No trips yet', ''));
+    if (u.topVehicles.length) barH(vehC, u.topVehicles, 'name', SERIES_COLORS[2]); else vehB.replaceWith(empty('empty-trips', 'No trips yet', ''));
+    if (u.tripRegions.length) barH(regC, u.tripRegions, 'region', SERIES_COLORS[3]); else regB.replaceWith(empty('empty-trips', 'No trips yet', ''));
+    if (u.intents.length) barH(intC, u.intents.map((i) => ({ ...i, intent: i.intent.replace(/_/g, ' ') })), 'intent', SERIES_COLORS[1]); else intB.replaceWith(empty('empty-news', 'No questions yet', ''));
     chart(chatC, { type: 'line', data: { labels: days.map((d) => fmt.date(d, { month: 'short', day: 'numeric' })), datasets: [{ label: 'Questions', data: days.map((d) => u.chatsDaily.find((x) => x.day === d)?.n || 0), borderColor: SERIES_COLORS[1], backgroundColor: `${SERIES_COLORS[1]}33`, fill: true, pointRadius: 2, tension: 0.2 }] }, options: { plugins: { legend: { display: false } }, scales: { x: { ticks: { maxTicksLimit: 10 } } } } });
   }
 
@@ -352,7 +355,7 @@ export async function render(root, params) {
   // ======================================================== System
   async function system() {
     const s = D.stats; const sys = s.system;
-    const kv = (rows) => h('dl', { class: 'kv', style: { fontSize: '.88rem', gap: '6px 16px' } }, rows.map(([k, v]) => [h('dt', null, k), h('dd', null, v)]));
+    const kv = (rows) => h('dl', { class: 'kv', style: { fontSize: 'var(--fs-sm)', gap: '6px 16px' } }, rows.map(([k, v]) => [h('dt', null, k), h('dd', null, v)]));
     const yes = (b, extra = '') => h('span', { class: `badge ${b ? 'green' : 'gray'}` }, b ? `set${extra}` : 'not set');
     const [tblC, tblB] = canvasBox();
     body.append(h('div', { class: 'charts-2' },

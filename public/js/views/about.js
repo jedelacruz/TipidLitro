@@ -1,5 +1,6 @@
 // Help & how it works: quick start, FAQ, glossary, architecture of the integration, limits.
-import { h, icon } from '../lib.js';
+import { h, icon, illustration } from '../lib.js';
+import { MASCOT_NAME, mediaImg, mediaVideo } from '../media.js';
 import { GLOSSARY, pageHeader, section } from '../ui.js';
 
 const FAQ = [
@@ -17,13 +18,20 @@ const box = (title, text, core) => h('div', { class: `box ${core ? 'core' : ''}`
 export async function render(root) {
   root.append(
     pageHeader({ title: 'Help & how it works', subtitle: 'Quick answers, the words we use, and how TipidLitro connects many data sources into one trip-cost answer.' }),
-    h('div', { class: 'card welcome', style: { marginBottom: '16px' } },
-      h('h3', { style: { marginTop: 0 } }, 'New here?'),
-      h('p', { class: 'muted' }, 'Take a one-minute tour of the Trip Planner, or just type a question in the chat (bottom right). Every page also has a ? button that explains it.'),
-      h('a', { class: 'btn primary small', href: '#/plan?tour=1' }, 'Take the tour')),
+    h('div', { class: 'grid cols-2', style: { marginBottom: '16px', alignItems: 'stretch' } },
+      h('div', { class: 'card', style: { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 160px)', gap: '16px', alignItems: 'center' } },
+        h('div', null,
+          h('h3', { style: { marginTop: 0 } }, 'New here?'),
+          h('p', { class: 'muted' }, `Take a one-minute tour of the Trip Planner, or ask ${MASCOT_NAME} a question in the chat (bottom right). Every page also has a ? button that explains it.`),
+          h('a', { class: 'btn primary', href: '#/plan?tour=1' }, 'Take the tour')),
+        illustration('help')),
+      h('div', { class: 'card' }, h('h3', { style: { marginTop: 0 } }, 'Watch how it works'), mediaVideo('onboardingVideo'))),
     h('div', { class: 'grid cols-2', style: { marginBottom: '16px' } },
-      section({ title: 'Frequently asked questions', icon: 'info' }, FAQ.map(([q, a]) => h('details', { class: 'more' }, h('summary', null, q), h('p', { class: 'muted', style: { fontSize: '.9rem' } }, a)))),
+      section({ title: 'Frequently asked questions', icon: 'info' }, FAQ.map(([q, a]) => h('details', { class: 'more' }, h('summary', null, q), h('p', { class: 'muted', style: { fontSize: 'var(--fs-sm)', padding: '0 4px' } }, a)))),
       section({ title: 'Words you will see', icon: 'news' }, h('dl', { class: 'glossary', style: { margin: 0 } }, Object.entries(GLOSSARY).filter(([k]) => !ADMIN_TERMS.includes(k)).map(([, [t, d]]) => [h('dt', null, t), h('dd', null, d)])))),
+    h('div', { class: 'card', style: { marginBottom: '16px' } }, h('h3', { style: { marginTop: 0 } }, 'Who made this'),
+      h('div', { class: 'grid cols-2', style: { alignItems: 'center' } }, mediaImg('aboutTeamPhoto'),
+        h('p', { class: 'muted', style: { margin: 0 } }, 'TipidLitro was built for INTE 301 (Smart Cities and Sustainable Transportation) to support SDG 11: knowing what a trip really costs helps people budget, carpool and choose cheaper routes and stations.'))),
     h('h2', { style: { margin: '8px 0 12px' } }, 'Under the hood'),
     h('div', { class: 'card' },
       h('h3', null, icon('route'), 'Architecture'),
@@ -55,7 +63,7 @@ export async function render(root) {
           box('Browser services', 'Leaflet + OSM tiles, Geolocation, deep links to Google Maps / Waze / Apple Maps / OpenStreetMap, GPX export')))),
     h('div', { class: 'grid cols-2', style: { marginTop: '16px' } },
       h('div', { class: 'card' }, h('h3', null, icon('fuel'), 'The trip estimate'),
-        h('ol', { style: { paddingLeft: '18px', margin: 0, fontSize: '.92rem' } },
+        h('ol', { style: { paddingLeft: '18px', margin: 0, fontSize: 'var(--fs-md)' } },
           h('li', null, 'OSRM returns up to 3 routes with distance, free-flow time, and expressway / toll / ferry segments.'),
           h('li', null, 'Nominatim finds the region and city of your starting point, so the price comes from your city\'s DOE common price (NCR) or your region\'s report.'),
           h('li', null, 'Open-Meteo elevation along each route adds fuel for climbing (m·g·h ÷ fuel energy × engine efficiency) and credits some back downhill.'),
@@ -63,11 +71,11 @@ export async function render(root) {
           h('li', null, 'Traffic (auto from Manila rush hours, or your choice), aircon, passengers and cargo, and driving style adjust km/L.'),
           h('li', null, 'Liters × price per liter = pesos. Every adjustment is listed under "Why this estimate".'))),
       h('div', { class: 'card' }, h('h3', null, icon('chat'), 'The assistant'),
-        h('p', { style: { fontSize: '.92rem' } }, 'Gemini turns your message (English, Filipino or Taglish) into a structured request: trip, budget, prices, forecast, news, comparison or detour. The server computes the answer from its own database and calculators, then Gemini only phrases those facts. Without a Gemini key, a rule-based parser gives the same numbers.'),
+        h('p', { style: { fontSize: 'var(--fs-md)' } }, 'Gemini turns your message (English, Filipino or Taglish) into a structured request: trip, budget, prices, forecast, news, comparison or detour. The server computes the answer from its own database and calculators, then Gemini only phrases those facts. Without a Gemini key, a rule-based parser gives the same numbers.'),
         h('h3', { style: { marginTop: '14px' } }, icon('leaf'), 'SDG 11 — Sustainable cities'),
-        h('p', { style: { fontSize: '.92rem' } }, 'Knowing what a trip really costs helps commuters, riders and delivery workers budget, pick cheaper routes and stations, carpool (cost split), and see the CO₂ of each trip.'))),
+        h('p', { style: { fontSize: 'var(--fs-md)' } }, 'Knowing what a trip really costs helps commuters, riders and delivery workers budget, pick cheaper routes and stations, carpool (cost split), and see the CO₂ of each trip.'))),
     h('div', { class: 'card', style: { marginTop: '16px' } }, h('h3', null, icon('alert'), 'Limits'),
-      h('ul', { style: { paddingLeft: '18px', margin: 0, fontSize: '.9rem' } },
+      h('ul', { style: { paddingLeft: '18px', margin: 0, fontSize: 'var(--fs-sm)' } },
         h('li', null, 'DOE prices are weekly monitoring results; individual stations can price differently.'),
         h('li', null, 'Regional (non-NCR) prices are computed from field office reports whose layouts vary, and are labelled as estimates.'),
         h('li', null, 'Toll fees are not computed automatically (enter them under Trip options); ferry fares are not included. Motorcycles under 400cc are flagged on expressways, and MMDA number coding is checked for private cars.'),

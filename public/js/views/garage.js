@@ -1,5 +1,6 @@
 // My Garage: vehicles, fuel log (real km/L), monthly budget, price alerts, saved trips. Requires sign-in.
-import { PRODUCT_LABELS, REGIONS, alertBox, api, brandHex, clear, empty, fmt, h, icon, loading, makeChart, modal, setQuery, state, toast } from '../lib.js';
+import { PRODUCT_LABELS, REGIONS, alertBox, api, brandHex, clear, empty, fmt, h, icon, loading, makeChart, modal, setQuery, state, toast, vehicleIcon, vehicleIconName } from '../lib.js';
+import { mediaImg } from '../media.js';
 import { pageHeader, tabBar } from '../ui.js';
 
 const HELP = {
@@ -14,8 +15,8 @@ const FUEL_PRODUCTS = ['RON91', 'RON95', 'RON97_100', 'DIESEL', 'DIESEL_PLUS'];
 export async function render(root, params = {}) {
   if (!state.user) {
     root.append(h('div', { class: 'card', style: { maxWidth: '560px', margin: '40px auto' } },
-      empty('🚗', 'Your garage', 'Sign in to save vehicles, log fill-ups to measure your real km/L, set price alerts, track a monthly fuel budget, and keep your trips.',
-        h('button', { class: 'btn primary', type: 'button', onClick: () => window.tlAuth() }, 'Sign in or create an account'))));
+      empty('empty-garage', 'Your garage', 'Sign in to save vehicles, log fill-ups to measure your real km/L, set price alerts, track a monthly fuel budget, and keep your trips.',
+        h('button', { class: 'btn primary', type: 'button', onClick: () => window.tlAuth() }, 'Sign in or create an account'), { mascot: 'wave' })));
     return undefined;
   }
   const charts = [];
@@ -23,7 +24,7 @@ export async function render(root, params = {}) {
   let tab = TABS.some(([k]) => k === params.tab) ? params.tab : 'overview';
   const body = h('div', { class: 'stack' });
   const tabs = tabBar(TABS, tab, (k) => { tab = k; setQuery({ tab: k === 'overview' ? null : k }); draw(); });
-  root.append(pageHeader({ title: `Hi, ${state.user.name.split(' ')[0]}`, subtitle: 'Your vehicles, fill-ups, budget, alerts and saved trips.', help: HELP }), tabs, body);
+  root.append(pageHeader({ title: `Hi, ${state.user.name.split(' ')[0]}`, subtitle: 'Your vehicles, fill-ups, budget, alerts and saved trips.', help: HELP }), mediaImg('garageBanner', { className: 'banner' }), tabs, body);
 
   let vehicles = [];
   const loadVehicles = async () => { vehicles = await api('/me/vehicles'); };
@@ -35,7 +36,7 @@ export async function render(root, params = {}) {
       await loadVehicles();
       clear(body);
       await ({ overview, log, vehicles: vehiclesTab, alerts, trips, settings })[tab]();
-    } catch (e) { clear(body).append(alertBox('danger', e.message)); }
+    } catch (e) { clear(body).append(h('div', { class: 'card' }, empty(navigator.onLine ? 'error' : 'offline', 'Your garage didn\'t load', `${e.message} Try again in a moment.`, h('button', { class: 'btn primary', type: 'button', onClick: () => draw() }, icon('refresh'), 'Try again')))); }
   }
 
   async function overview() {
@@ -47,7 +48,7 @@ export async function render(root, params = {}) {
       h('div', { class: 'card' }, h('div', { class: 'section-title' }, 'Projected month-end'), h('div', { class: 'kpi' }, fmt.peso(m.projected, 0)), h('div', { class: 'muted' }, 'At your current daily pace')),
       h('div', { class: 'card' }, h('div', { class: 'section-title' }, 'Monthly budget'),
         m.budget ? [h('div', { class: 'kpi' }, fmt.peso(m.budget, 0)), h('div', { class: `progress ${m.cost > m.budget ? 'over' : ''}`, style: { margin: '8px 0 4px' } }, h('div', { style: { width: `${pct}%` } })),
-          h('div', { class: 'muted', style: { fontSize: '.85rem' } }, m.cost > m.budget ? `Over by ${fmt.peso(m.cost - m.budget)}` : `${fmt.peso(m.budget - m.cost)} left`)]
+          h('div', { class: 'muted', style: { fontSize: 'var(--fs-sm)' } }, m.cost > m.budget ? `Over by ${fmt.peso(m.cost - m.budget)}` : `${fmt.peso(m.budget - m.cost)} left`)]
           : h('button', { class: 'btn small', type: 'button', onClick: () => { tab = 'settings'; [...tabs.children].forEach((b, i) => b.classList.toggle('on', TABS[i][0] === 'settings')); draw(); } }, 'Set a budget'))));
 
     const chartCanvas = h('canvas');
@@ -56,7 +57,7 @@ export async function render(root, params = {}) {
       h('div', { class: 'card' }, h('h3', null, icon('fuel'), 'Real-world fuel economy'),
         s.efficiency.length ? s.efficiency.map((e) => h('div', { style: { padding: '8px 0', borderBottom: '1px dashed var(--border)' } },
           h('div', { class: 'row between' }, h('b', null, e.name), e.measuredKmpl ? h('span', { class: 'kpi', style: { fontSize: '1.2rem' } }, `${e.measuredKmpl} km/L`) : h('span', { class: 'muted' }, 'not enough data')),
-          h('div', { class: 'row between', style: { fontSize: '.84rem' } }, h('span', { class: 'muted' }, `Set to ${e.statedKmpl} km/L · ${e.segments.length} full-tank interval(s)`),
+          h('div', { class: 'row between', style: { fontSize: 'var(--fs-sm)' } }, h('span', { class: 'muted' }, `Set to ${e.statedKmpl} km/L · ${e.segments.length} full-tank interval(s)`),
             e.measuredKmpl && Math.abs(e.measuredKmpl - e.statedKmpl) > 0.2 ? h('button', { class: 'btn small', type: 'button', onClick: async () => {
               const v = vehicles.find((x) => x.id === e.vehicleId);
               await api(`/me/vehicles/${v.id}`, { method: 'PUT', body: { ...toBody(v), kmpl: e.measuredKmpl } });
@@ -151,10 +152,10 @@ export async function render(root, params = {}) {
 
   async function vehiclesTab() {
     body.append(h('div', { class: 'row between' }, h('h2', { style: { margin: 0 } }, 'Vehicles'), h('button', { class: 'btn primary', type: 'button', onClick: async () => { if (await vehicleDialog()) draw(); } }, icon('plus'), 'Add vehicle')));
-    if (!vehicles.length) { body.append(h('div', { class: 'card' }, empty('🏍️', 'No vehicles yet', 'Add your motorcycle, car, EV or jeepney to get personal estimates.'))); return; }
+    if (!vehicles.length) { body.append(h('div', { class: 'card' }, empty('empty-garage', 'No vehicles yet', 'Add your motorcycle, car, EV or jeepney to get estimates that match it.', h('button', { class: 'btn primary', type: 'button', onClick: async () => { if (await vehicleDialog()) draw(); } }, icon('plus'), 'Add vehicle')))); return; }
     body.append(h('div', { class: 'grid cols-auto' }, vehicles.map((v) => h('div', { class: 'card' },
-      h('div', { class: 'row between' }, h('b', null, v.name), v.is_default ? h('span', { class: 'badge brand' }, 'default') : null),
-      h('div', { class: 'muted', style: { fontSize: '.86rem', margin: '4px 0 8px' } }, `${CATS.find((c) => c[0] === v.category)?.[1] || v.category} · ${PRODUCT_LABELS[v.product] || v.product}${v.engine_cc ? ` · ${v.engine_cc} cc` : ''}${v.plate_digit != null ? ` · plate …${v.plate_digit}` : ''}`),
+      h('div', { class: 'row between' }, h('div', { class: 'row', style: { gap: '10px', flexWrap: 'nowrap', minWidth: 0 } }, h('span', { style: { width: '40px', color: 'var(--brand-strong)', flex: 'none' } }, vehicleIcon(vehicleIconName({ category: v.category, fuel: v.fuel_type }))), h('b', null, v.name)), v.is_default ? h('span', { class: 'badge brand' }, 'default') : null),
+      h('div', { class: 'muted', style: { fontSize: 'var(--fs-sm)', margin: '4px 0 8px' } }, `${CATS.find((c) => c[0] === v.category)?.[1] || v.category} · ${PRODUCT_LABELS[v.product] || v.product}${v.engine_cc ? ` · ${v.engine_cc} cc` : ''}${v.plate_digit != null ? ` · plate …${v.plate_digit}` : ''}`),
       h('div', { class: 'kpi' }, `${v.kmpl} km/${unitOf(v)}`),
       h('div', { class: 'row', style: { marginTop: '10px' } },
         h('a', { class: 'btn small', href: '#/plan', onClick: () => { try { localStorage.setItem('tl.vehicleKey', JSON.stringify(`uv:${v.id}`)); } catch { /* ignore */ } } }, 'Plan a trip'),
@@ -185,7 +186,7 @@ export async function render(root, params = {}) {
     kind.addEventListener('change', sync); sync();
     const notifSupported = 'Notification' in window;
     body.append(h('div', { class: 'card' }, h('h3', null, icon('bell'), 'New price alert'),
-      h('p', { class: 'muted', style: { fontSize: '.86rem' } }, 'TipidLitro checks DOE every hour and the forecast every 3 hours. Matching alerts appear under the bell icon (at most once per price week).'),
+      h('p', { class: 'muted', style: { fontSize: 'var(--fs-sm)' } }, 'TipidLitro checks DOE every hour and the forecast every 3 hours. Matching alerts appear under the bell icon (at most once per price week).'),
       h('div', { class: 'grid cols-auto', style: { gap: '10px' } }, h('div', { class: 'field' }, h('label', null, 'Notify me when'), kind), regionField, productField, thField),
       h('div', { class: 'row' },
         h('button', { class: 'btn primary', type: 'button', onClick: async () => {
@@ -199,20 +200,20 @@ export async function render(root, params = {}) {
         } }, 'Also show desktop notifications') : notifSupported ? h('span', { class: 'badge green' }, 'Desktop notifications on') : null)));
     body.append(h('div', { class: 'card' }, h('h3', null, 'Your alerts'),
       list.length ? h('div', { class: 'stack', style: { gap: '8px' } }, list.map((a) => h('div', { class: 'row between', style: { borderBottom: '1px dashed var(--border)', paddingBottom: '8px' } },
-        h('div', null, h('b', null, a.description), h('div', { class: 'faint', style: { fontSize: '.78rem' } }, a.last_triggered ? `Last fired for ${fmt.date(a.last_triggered)}` : 'Not triggered yet')),
+        h('div', null, h('b', null, a.description), h('div', { class: 'faint', style: { fontSize: 'var(--fs-xs)' } }, a.last_triggered ? `Last fired for ${fmt.date(a.last_triggered)}` : 'Not triggered yet')),
         h('button', { class: 'btn small ghost danger', type: 'button', title: 'Delete alert', onClick: async () => { await api(`/me/alerts/${a.id}`, { method: 'DELETE' }); draw(); } }, icon('trash')))))
         : h('p', { class: 'muted' }, 'No alerts yet.')));
   }
 
   async function trips() {
     const list = await api('/me/trips');
-    if (!list.length) { body.append(h('div', { class: 'card' }, empty('🗺️', 'No saved trips', 'Plan a trip and press Save to keep it here.', h('a', { class: 'btn primary', href: '#/plan' }, 'Plan a trip')))); return; }
+    if (!list.length) { body.append(h('div', { class: 'card' }, empty('empty-trips', 'No saved trips', 'Plan a trip and press Save to keep it here.', h('a', { class: 'btn primary', href: '#/plan' }, 'Plan a trip')))); return; }
     body.append(h('div', { class: 'grid cols-auto' }, list.map((t) => {
       let qs = '';
       try { qs = new URLSearchParams(Object.entries(JSON.parse(t.payload)).filter(([, v]) => v != null && v !== '')).toString(); } catch { /* bad payload */ }
-      return h('div', { class: 'card' }, h('b', null, t.name), h('div', { class: 'muted', style: { fontSize: '.82rem', margin: '4px 0' } }, `${t.origin_label || '?'} → ${t.destination_label || '?'}`),
+      return h('div', { class: 'card' }, h('b', null, t.name), h('div', { class: 'muted', style: { fontSize: 'var(--fs-xs)', margin: '4px 0' } }, `${t.origin_label || '?'} → ${t.destination_label || '?'}`),
         h('div', { class: 'row between' }, h('span', { class: 'kpi', style: { fontSize: '1.3rem' } }, fmt.peso(t.cost_php)), h('span', { class: 'muted' }, `${t.distance_km} km`)),
-        h('div', { class: 'faint', style: { fontSize: '.78rem' } }, `Saved ${fmt.ago(t.created_at)} — re-open to recalculate with this week's prices`),
+        h('div', { class: 'faint', style: { fontSize: 'var(--fs-xs)' } }, `Saved ${fmt.ago(t.created_at)}. Open it to recalculate with this week's prices.`),
         h('div', { class: 'row', style: { marginTop: '10px' } },
           h('button', { class: 'btn small primary', type: 'button', onClick: () => window.tlNavigate(`#/plan?${qs}`) }, 'Open'),
           h('button', { class: 'btn small ghost danger', type: 'button', onClick: async () => { await api(`/me/trips/${t.id}`, { method: 'DELETE' }); draw(); } }, icon('trash'))));
