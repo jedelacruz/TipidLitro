@@ -4,15 +4,35 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>TipidLitro — Fuel Cost Planner PH</title>
-  <meta name="description" content="Estimate trip fuel costs in the Philippines from official DOE pump prices, live routing, weather and elevation." />
-  <meta name="theme-color" content="#F1E7DA" media="(prefers-color-scheme: light)" />
-  <meta name="theme-color" content="#26201B" media="(prefers-color-scheme: dark)" />
+  <meta name="description" content="Know your trip's fuel cost before you go. Official DOE pump prices, real routes, traffic, hills and weather, for every Philippine road trip." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="TipidLitro — Alamin ang gastos bago bumiyahe" />
+  <meta property="og:description" content="Trip fuel costs from this week's official DOE pump prices, plus the cheapest stations near you and next Tuesday's price outlook." />
+  <meta property="og:image" content="/media/photos/og-image.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="theme-color" content="#ECEDF0" />
   <meta name="color-scheme" content="light dark" />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="preconnect" href="https://tile.openstreetmap.org" crossorigin />
   <link rel="preload" href="/fonts/OnestTL-Regular.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="preload" href="/fonts/GabaritoTL-Bold.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/fonts/GabaritoTL-ExtraBold.woff2" as="font" type="font/woff2" crossorigin />
+  <!-- Splash (inline so it paints before any script or stylesheet): first load of each browser session only. -->
+  <style>
+    #splash { display: none; }
+    .splash #splash { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; background: #F25C0A; overflow: hidden; transition: opacity .32s cubic-bezier(.23, 1, .32, 1); }
+    .splash body { overflow: hidden; }
+    #splash::before { content: ""; position: absolute; left: 50%; top: 66%; width: 180vmax; height: 180vmax; margin-left: -90vmax; border-radius: 50%; background: #FFFFFF; }
+    #splash .sp-in { position: relative; display: flex; flex-direction: column; align-items: center; gap: 14px; margin-top: -8vh; }
+    #splash svg { width: 96px; height: 112px; }
+    #splash .sp-fuel { transform-box: fill-box; transform-origin: 50% 100%; transform: translateY(26%); animation: sp-fill 1.2s cubic-bezier(.77, 0, .175, 1) both; }
+    #splash .sp-wm { font: 800 2.25rem/1 "Gabarito TL", "Segoe UI", system-ui, sans-serif; letter-spacing: -.03em; color: #111111; animation: sp-fade .4s .5s cubic-bezier(.23, 1, .32, 1) both; }
+    #splash .sp-load { font: 500 .9375rem/1.3 "Onest TL", "Segoe UI", system-ui, sans-serif; color: #111111; animation: sp-fade .4s .8s cubic-bezier(.23, 1, .32, 1) both; }
+    #splash.out { opacity: 0; pointer-events: none; }
+    @keyframes sp-fill { from { transform: translateY(100%); } }
+    @keyframes sp-fade { from { opacity: 0; transform: translateY(6px); } }
+    @media (prefers-reduced-motion: reduce) { #splash .sp-fuel, #splash .sp-wm, #splash .sp-load { animation: none; } #splash { transition-duration: .15s; } }
+  </style>
   <link rel="stylesheet" href="/css/app.css" />
   <script src="/js/theme-init.js"></script>
   <script defer src="/vendor/leaflet/leaflet.js"></script>
@@ -21,14 +41,26 @@
   <link rel="modulepreload" href="/js/media.js" />
   <link rel="modulepreload" href="/js/ui.js" />
   <link rel="modulepreload" href="/js/chat.js" />
-  <link rel="modulepreload" href="/js/views/planner.js" />
 </head>
 <body>
+  <div id="splash" aria-hidden="true">
+    <div class="sp-in">
+      <svg viewBox="0 0 120 140" aria-hidden="true">
+        <defs><clipPath id="spClip"><path d="M60 6C60 6 14 58 14 89a46 46 0 0 0 92 0C106 58 60 6 60 6z"/></clipPath></defs>
+        <path d="M60 6C60 6 14 58 14 89a46 46 0 0 0 92 0C106 58 60 6 60 6z" fill="#FFFFFF"/>
+        <g clip-path="url(#spClip)"><rect class="sp-fuel" x="0" y="0" width="120" height="140" fill="#111111"/></g>
+        <path d="M60 6C60 6 14 58 14 89a46 46 0 0 0 92 0C106 58 60 6 60 6z" fill="none" stroke="#111111" stroke-width="4" stroke-linejoin="round"/>
+        <path d="M50 118V76h14a12 12 0 0 1 0 24H50M42 84h34M42 92h34" fill="none" stroke="#F25C0A" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div class="sp-wm">TipidLitro</div>
+      <div class="sp-load">Loading today's DOE prices…</div>
+    </div>
+  </div>
   <a class="skip" href="#main">Skip to content</a>
   <header class="topbar">
-    <a class="brand" href="#/plan" aria-label="TipidLitro home">
-      <img src="/icon.svg" alt="" width="30" height="30" />
-      <span>Tipid<b>Litro</b></span>
+    <a class="brand" href="#/home" aria-label="TipidLitro home">
+      <img class="mark" src="/icon.svg" alt="" width="34" height="34" />
+      <span class="wm"><b>TipidLitro</b><small>DOE prices · Official data</small></span>
     </a>
     <nav class="mainnav" aria-label="Main">
       <a href="#/plan" data-route="plan">Trip Planner</a>
@@ -40,8 +72,9 @@
     </nav>
     <div class="top-actions">
       <div class="menu-wrap more-btn" id="moreBox"></div>
-      <a class="icon-btn" href="#/about" title="Help &amp; how it works" aria-label="Help">?</a>
-      <button class="icon-btn" id="themeBtn" type="button" aria-label="Toggle dark mode" title="Toggle dark mode"></button>
+      <button class="tool hide-sm" id="refreshBtn" type="button" aria-label="Refresh prices"><span class="icon-btn"><span data-icon="refresh"></span></span>Refresh</button>
+      <button class="tool" id="themeBtn" type="button" aria-label="Switch to dark mode"><span class="icon-btn"></span>Theme</button>
+      <a class="tool hide-sm" href="#/about" aria-label="Help and how it works"><span class="icon-btn"><span data-icon="help"></span></span>Help</a>
       <div class="menu-wrap" id="bellBox"></div>
       <div id="userBox"></div>
     </div>
@@ -50,7 +83,7 @@
   <main id="main" tabindex="-1"></main>
   <footer class="footer">
     <span>Prices: Department of Energy (DOE) weekly monitoring reports. Maps © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors.</span>
-    <span><a href="#/about">Help &amp; how it works</a> · Estimates only — actual pump prices and consumption vary. · SDG 11</span>
+    <span><a href="#/about">Help &amp; how it works</a> · Estimates only — actual pump prices and consumption vary. · Independent app · Not affiliated with the DOE</span>
   </footer>
   <nav class="bottomnav" aria-label="Main (mobile)">
     <a href="#/plan" data-route="plan"><span data-icon="route"></span>Plan</a>

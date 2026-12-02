@@ -1,6 +1,6 @@
 // Shared front-end helpers: DOM builder, API client, formatting, toasts, modals, icons, state,
 // illustrations, charts and small motion helpers.
-import { mascot } from './media.js';
+import { BRAND_BADGES, brandLogoUrl, mascot } from './media.js';
 
 /** h('div', {class:'x', onClick}, ...children) — children strings become text nodes (XSS-safe). */
 export function h(tag, attrs, ...children) {
@@ -155,16 +155,61 @@ export const loading = (text = 'Loading…') => h('div', { class: 'loading', rol
 export const skeleton = (width = '100%', height = 16) => h('div', { class: 'skeleton', style: { width, height: `${height}px` }, 'aria-hidden': 'true' });
 
 /** Illustrations live in public/illustrations/<name>.svg and are inlined so they follow the theme. */
-export const ILLUSTRATIONS = new Set(['planner-hero', 'empty-trips', 'empty-garage', 'empty-alerts', 'empty-stations', 'empty-news', 'empty-prices', 'error', 'offline', 'locked', 'tour-where', 'tour-vehicle', 'tour-result', 'tour-more', 'watch-hike', 'watch-rollback', 'help']);
+export const ILLUSTRATIONS = new Set(['landing-hero', 'auth-panel', 'not-found', 'promo-adjust', 'splash-mark', 'planner-hero', 'empty-trips', 'empty-garage', 'empty-alerts', 'empty-stations', 'empty-news', 'empty-prices', 'error', 'offline', 'locked', 'tour-where', 'tour-vehicle', 'tour-result', 'tour-more', 'watch-hike', 'watch-rollback', 'help']);
 const svgCache = new Map();
 function inlineSvg(url, box) {
   if (!svgCache.has(url)) svgCache.set(url, fetch(url).then((r) => (r.ok ? r.text() : '')).catch(() => ''));
   svgCache.get(url).then((txt) => { if (txt) box.innerHTML = txt; });
   return box;
 }
-export function illustration(name, { className = '', decorative = true } = {}) {
-  const box = h('div', { class: `ill ${className}`, style: { aspectRatio: '4 / 3' }, 'aria-hidden': decorative ? 'true' : undefined });
+// Animated illustrations pause while off-screen (and never move under reduced motion; see app.css).
+const artIo = 'IntersectionObserver' in window ? new IntersectionObserver((entries) => { for (const e of entries) e.target.classList.toggle('paused', !e.isIntersecting); }) : null;
+/** Inline illustration. animate: its named parts (wheels, road-dashes, fuel-level…) move. ratio: width / height. */
+export function illustration(name, { className = '', decorative = true, animate = false, ratio = '4 / 3' } = {}) {
+  const box = h('div', { class: `ill ${animate ? 'anim' : ''} ${className}`, style: { aspectRatio: ratio }, 'aria-hidden': decorative ? 'true' : undefined });
+  if (animate && artIo) artIo.observe(box);
   return inlineSvg(`/illustrations/${name}.svg`, box);
+}
+
+/** Planner "thinking" state: a pump gauge whose fuel level fills while the trip is worked out. */
+export function fuelLoader(text) {
+  const box = h('div', { class: 'fuel-loader', role: 'status' });
+  box.innerHTML = '<svg viewBox="0 0 46 58" aria-hidden="true"><rect x="3" y="3" width="40" height="52" rx="10" fill="var(--card)" stroke="currentColor" stroke-width="2.5"/><rect x="10" y="10" width="26" height="38" rx="5" fill="var(--well)"/><rect class="fuel-level" x="10" y="10" width="26" height="38" rx="5" fill="var(--brand)"/></svg>';
+  box.append(h('p', null, text));
+  return box;
+}
+
+/** Station brand badge: the brand's logo file if you added one (public/media/brands/<slug>.svg), else colored initials. */
+export function brandBadge(brand, { size = '' } = {}) {
+  const b = BRAND_BADGES[brand] || BRAND_BADGES.Independent;
+  const [bg, ink] = pinColors(b.color);
+  const el = h('span', { class: `brand-badge ${size}`, style: { background: bg, color: ink }, title: brand, 'aria-hidden': 'true' });
+  const logo = brandLogoUrl(brand);
+  if (logo) el.append(h('img', { src: logo, alt: '' })); else el.textContent = b.initials;
+  return el;
+}
+
+/**
+ * Sliding selection indicator for a segmented track (or the bottom nav): one orange pill that moves
+ * (transform only) to whichever item has .on / .active. Segments are equal width, so only x changes.
+ */
+export function slideIndicator(track, itemSel = ':scope > button, :scope > a') {
+  if (track.__ind) { track.__ind(); return; }
+  const ind = h('span', { class: 'seg-ind no-anim', 'aria-hidden': 'true' });
+  track.prepend(ind);
+  track.classList.add('has-ind');
+  const place = () => {
+    const on = [...track.querySelectorAll(itemSel)].find((b) => b.classList.contains('on') || b.classList.contains('active'));
+    if (!on || !on.offsetWidth) { ind.style.opacity = '0'; return; }
+    ind.style.opacity = '';
+    ind.style.setProperty('--ind-w', `${on.offsetWidth}px`);
+    ind.style.setProperty('--ind-x', `${on.offsetLeft}px`);
+  };
+  const settle = () => { ind.classList.add('no-anim'); place(); requestAnimationFrame(() => requestAnimationFrame(() => ind.classList.remove('no-anim'))); };
+  new MutationObserver((ms) => { if (ms.some((m) => m.target !== ind)) place(); }).observe(track, { subtree: true, attributes: true, attributeFilter: ['class'] });
+  if ('ResizeObserver' in window) new ResizeObserver(settle).observe(track);
+  settle();
+  track.__ind = place;
 }
 /** Small line icon for a vehicle (public/illustrations/vehicles/<name>.svg, uses currentColor). */
 export function vehicleIcon(name) { return inlineSvg(`/illustrations/vehicles/${name}.svg`, h('span', { class: 'vi', 'aria-hidden': 'true', style: { display: 'block' } })); }
@@ -184,13 +229,13 @@ export function vehicleIconName({ slug = '', category, fuel }) {
  * ill: an illustration name from ILLUSTRATIONS. opts.mascot adds the mascot (e.g. 'idle').
  */
 export function empty(ill, title, text, action, opts = {}) {
-  const art = ILLUSTRATIONS.has(ill) ? illustration(ill) : null;
+  const art = ILLUSTRATIONS.has(ill) ? illustration(ill, { animate: true }) : null;
   return h('div', { class: 'empty' }, art, opts.mascot ? mascot(opts.mascot, { size: 56 }) : null, h('h3', null, title), text ? h('p', null, text) : null, action || null);
 }
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** Count a number up (250 ms, ease-out). Jumps straight to the end under reduced motion. */
-export function countUp(el, to, format, { from = 0, ms = 250 } = {}) {
+export function countUp(el, to, format, { from = 0, ms = 600 } = {}) {
   if (reduced() || from === to || !Number.isFinite(to)) { el.textContent = format(to); return; }
   const t0 = performance.now();
   const ease = (t) => 1 - (1 - t) ** 3;
@@ -244,6 +289,16 @@ const ICONS = {
   map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
   chev: '<path d="m6 9 6 6 6-6"/>',
   up: '<path d="M12 5l7 12H5z" fill="currentColor" stroke="none"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  eyeoff: '<path d="M3 3l18 18"/><path d="M10.6 5.1A9.7 9.7 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6A16.6 16.6 0 0 0 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+  lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  shield: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  nav: '<path d="M3 11 21 3l-8 18-2-8z"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/>',
+  home: '<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/>',
+  sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
   down: '<path d="M12 19 5 7h14z" fill="currentColor" stroke="none"/>',
 };
 export function icon(name, cls = '') {

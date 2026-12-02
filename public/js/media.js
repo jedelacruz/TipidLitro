@@ -26,7 +26,53 @@ export const MEDIA = {
   stationsBanner: { kind: 'photo', file: 'photos/stations-banner', ratio: 4, alt: '', where: 'Stations header' },
   garageBanner: { kind: 'photo', file: 'photos/garage-banner', ratio: 4, alt: '', where: 'My Garage header' },
   newsFallbackImage: { kind: 'photo', file: 'photos/news-fallback-image', ratio: 16 / 9, alt: '', where: 'News items without a picture' },
+  // v2: landing page, auth and sharing
+  landingHeroPhoto: { kind: 'photo', file: 'photos/landing-hero-photo', ratio: 16 / 10, alt: '', where: 'Landing hero (replaces the drawn scene when present)' },
+  landingPhoneScreen1: { kind: 'photo', file: 'photos/landing-phone-screen-1', ratio: 9 / 19, alt: 'TipidLitro Trip Planner on a phone', where: 'Landing hero phone frame' },
+  landingPhoneScreen2: { kind: 'photo', file: 'photos/landing-phone-screen-2', ratio: 9 / 19, alt: 'TipidLitro Stations on a phone', where: 'Landing (spare phone screenshot)' },
+  landingPhoneScreen3: { kind: 'photo', file: 'photos/landing-phone-screen-3', ratio: 9 / 19, alt: 'TipidLitro Price Watch on a phone', where: 'Landing (spare phone screenshot)' },
+  landingVideo: { kind: 'video', file: 'videos/landing-video', ratio: 16 / 9, poster: 'landingVideoPoster', decorative: false, alt: 'TipidLitro in one minute', where: 'Landing "See it work" section' },
+  landingVideoPoster: { kind: 'photo', file: 'photos/landing-video-poster', ratio: 16 / 9, alt: '', where: 'Poster for the landing video' },
+  featurePlanner: { kind: 'photo', file: 'photos/feature-planner', ratio: 16 / 10, alt: 'Trip Planner screenshot', where: 'Landing feature tile: Trip Planner' },
+  featurePrices: { kind: 'photo', file: 'photos/feature-prices', ratio: 16 / 10, alt: 'Fuel Prices screenshot', where: 'Landing feature tile: Fuel Prices' },
+  featureWatch: { kind: 'photo', file: 'photos/feature-watch', ratio: 16 / 10, alt: 'Price Watch screenshot', where: 'Landing feature tile: Price Watch' },
+  featureStations: { kind: 'photo', file: 'photos/feature-stations', ratio: 16 / 10, alt: 'Stations screenshot', where: 'Landing feature tile: Stations' },
+  featureGarage: { kind: 'photo', file: 'photos/feature-garage', ratio: 16 / 10, alt: 'My Garage screenshot', where: 'Landing feature tile: Garage & alerts' },
+  featureChat: { kind: 'photo', file: 'photos/feature-chat', ratio: 16 / 10, alt: 'Ask Litro chat screenshot', where: 'Landing feature tile: Ask Litro' },
+  ogImage: { kind: 'photo', file: 'photos/og-image', ratio: 1200 / 630, alt: '', where: 'Link previews (og:image); also copy it to public/media/photos/og-image.jpg' },
+  authPanelImage: { kind: 'photo', file: 'photos/auth-panel-image', ratio: 4 / 5, alt: '', where: 'Sign in / sign up orange panel (replaces the drawn art when present)' },
 };
+
+/** Optional mascot on the splash screen (off by default). Set enabled: true once you have mascot art. */
+export const SPLASH_MASCOT = { enabled: false, state: 'wave' };
+
+/**
+ * Station brand badges. No official logos are bundled: each brand renders as a colored rounded square
+ * with initials. To use a real logo you have the rights to, drop public/media/brands/<slug>.svg (or .png)
+ * where slug is the brand in lower case with spaces as dashes (e.g. petro-gazz.svg). See docs/MEDIA.md.
+ */
+export const BRAND_BADGES = {
+  Petron: { color: '#1d4ed8', initials: 'PT', logo: null },
+  Shell: { color: '#e5a000', initials: 'SH', logo: null },
+  Caltex: { color: '#d32f2f', initials: 'CX', logo: null },
+  Phoenix: { color: '#f97316', initials: 'PX', logo: null },
+  Total: { color: '#c2185b', initials: 'TE', logo: null },
+  'Flying V': { color: '#7c3aed', initials: 'FV', logo: null },
+  Unioil: { color: '#0e7490', initials: 'UO', logo: null },
+  Seaoil: { color: '#0284c7', initials: 'SO', logo: null },
+  PTT: { color: '#2563eb', initials: 'PTT', logo: null },
+  Cleanfuel: { color: '#16a34a', initials: 'CF', logo: null },
+  Jetti: { color: '#ea580c', initials: 'JT', logo: null },
+  'Petro Gazz': { color: '#be123c', initials: 'PG', logo: null },
+  Independent: { color: '#64748b', initials: 'IND', logo: null },
+};
+const brandSlug = (b) => String(b).toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
+/** URL of a brand logo you added (logo field, or public/media/brands/<slug>.svg|png|webp), else null. */
+export function brandLogoUrl(brand) {
+  const b = BRAND_BADGES[brand];
+  if (b?.logo) return b.logo;
+  return findFile(`brands/${brandSlug(brand)}`, ['svg', 'png', 'webp']);
+}
 
 /** Mascot states → where they appear. Real art: public/media/mascot/<state>.png (square, transparent). */
 export const MASCOT = {
@@ -43,7 +89,7 @@ let manifest = null;
 export const mediaReady = fetch('/media/manifest.json', { cache: 'no-cache' })
   .then((r) => (r.ok ? r.json() : {}))
   .catch(() => ({}))
-  .then((m) => { manifest = { photos: [], videos: [], mascot: [], ...m }; return manifest; });
+  .then((m) => { manifest = { photos: [], videos: [], mascot: [], brands: [], ...m }; return manifest; });
 
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 function findFile(file, exts) {

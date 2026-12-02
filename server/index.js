@@ -75,7 +75,7 @@ app.use('/vendor/leaflet', express.static(path.join(ROOT, 'node_modules/leaflet/
 app.use('/vendor/chart', express.static(path.join(ROOT, 'node_modules/chart.js/dist'), { maxAge: '7d' }));
 // Which real photos/videos/mascot files exist (so the web app can show placeholders without 404s).
 // Read-only: lists file names under public/media/{photos,videos,mascot}. See docs/MEDIA.md.
-const MEDIA_DIRS = ['photos', 'videos', 'mascot'];
+const MEDIA_DIRS = ['photos', 'videos', 'mascot', 'brands'];
 const MEDIA_EXT = /\.(jpe?g|png|webp|avif|gif|svg|mp4|webm)$/i;
 let mediaCache = { at: 0, body: null };
 app.get('/media/manifest.json', async (_req, res) => {

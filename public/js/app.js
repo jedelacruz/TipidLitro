@@ -1,12 +1,16 @@
 // App shell: routing, header (auth, theme, notifications, mobile menu), live price ticker,
 // "new DOE prices" banner, chat widget.
-import { $, $$, api, clear, dropdown, emit, empty, fmt, h, icon, modal, parseHash, skeleton, state, store, toast, vendorsReady } from './lib.js';
+import { $, $$, api, clear, dropdown, emit, empty, fmt, h, icon, parseHash, skeleton, slideIndicator, state, store, toast, vendorsReady } from './lib.js';
 import { initChat } from './chat.js';
 
 // Leaflet's stylesheet is only needed by the map, so it loads without blocking the first paint.
 document.head.append(h('link', { rel: 'stylesheet', href: '/vendor/leaflet/leaflet.css' }));
 
 const VIEWS = {
+  home: () => import('./views/home.js'),
+  signin: () => import('./views/auth.js'),
+  signup: () => import('./views/auth.js'),
+  notfound: () => Promise.resolve({ render: renderNotFound }),
   plan: () => import('./views/planner.js'),
   prices: () => import('./views/prices.js'),
   watch: () => import('./views/forecast.js'),
@@ -18,16 +22,26 @@ const VIEWS = {
 };
 // Which deferred vendor script each page needs before it can draw. The planner only needs the map at
 // first (it waits for Chart.js itself before drawing a result), so it is not held up by Chart.js.
-const NEEDS = { plan: ['L'], stations: ['L'], news: [], about: [] };
-const TITLES = { plan: 'Trip Planner', prices: 'Fuel Prices', watch: 'Price Watch', stations: 'Stations', news: 'Fuel News', garage: 'My Garage', admin: 'Integration Monitor', about: 'Help' };
+const NEEDS = { plan: ['L'], stations: ['L'], news: [], about: [], home: [], signin: [], signup: [], notfound: [] };
+const TITLES = { home: 'Fuel cost before you go', signin: 'Sign in', signup: 'Create account', notfound: 'Page not found', plan: 'Trip Planner', prices: 'Fuel Prices', watch: 'Price Watch', stations: 'Stations', news: 'Fuel News', garage: 'My Garage', admin: 'Integration Monitor', about: 'Help' };
 
 let cleanup = null;
 let currentRoute = null;
 let renderSeq = 0;
 
+function renderNotFound(root) {
+  root.append(h('div', { class: 'card', style: { maxWidth: '640px', margin: '24px auto' } }, empty('not-found', 'This page doesn\'t exist', 'The link may be old or mistyped. The Trip Planner and this week\'s prices are one tap away.',
+    h('div', { class: 'row', style: { justifyContent: 'center' } }, h('a', { class: 'btn primary', href: '#/plan' }, 'Plan a trip'), h('a', { class: 'btn', href: '#/prices' }, 'See today\'s prices')))));
+}
+
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+let firstRender = true;
+let currentShown = null;
 async function render() {
-  const { route, params } = parseHash();
-  const name = VIEWS[route] ? route : 'plan';
+  let { route, params } = parseHash();
+  // An empty hash: first-time visitors get the landing page, returning visitors the planner.
+  if (!location.hash.replace(/^#\/?/, '')) route = store.get('visited') ? 'plan' : 'home';
+  const name = VIEWS[route] ? route : 'notfound';
   const seq = ++renderSeq;
   currentRoute = name;
   if (typeof cleanup === 'function') { try { cleanup(); } catch { /* ignore */ } }
@@ -38,17 +52,28 @@ async function render() {
   // Each view gets a fresh container: if the user navigates away while a view is still loading,
   // its late updates land in a detached node instead of the new page.
   const root = h('div', { class: 'view' });
-  clear($('#main')).append(root);
-  await vendorsReady(NEEDS[name] || ['Chart']);
   try {
-    const mod = await VIEWS[name]();
+    const [mod] = await Promise.all([VIEWS[name](), vendorsReady(NEEDS[name] || ['Chart'])]);
     if (seq !== renderSeq) return; // a newer navigation started meanwhile
-    cleanup = await mod.render(root, params);
+    // A short cross-fade between pages where the browser supports View Transitions; a plain swap otherwise.
+    const changed = name !== currentShown; currentShown = name;
+    const swap = () => { clear($('#main')).append(root); if (changed) window.scrollTo(0, 0); };
+    if (!firstRender && document.startViewTransition && !reducedMotion()) await document.startViewTransition(swap).updateCallbackDone.catch(swap);
+    else swap();
+    const rendering = mod.render(root, params, { route: name });
+    if (firstRender) { firstRender = false; Promise.resolve(rendering).finally(() => window.tlSplashDone?.()); }
+    const done = await rendering;
+    // A newer navigation replaced this page while it loaded: tidy it up and leave the title alone.
+    if (seq !== renderSeq) { if (typeof done === 'function') { try { done(); } catch { /* ignore */ } } return; }
+    cleanup = done;
   } catch (err) {
+    if (!root.isConnected) clear($('#main')).append(root);
+    window.tlSplashDone?.();
     console.error(err);
     root.append(h('div', { class: 'card' }, empty('error', 'This page didn\'t load', `${err.message} Check your connection, then reload the page.`, h('button', { class: 'btn primary', type: 'button', onClick: () => location.reload() }, 'Reload'))));
   }
   document.title = `${TITLES[name]} · TipidLitro`;
+  store.set('visited', true);
 }
 
 // Views update their own query string with history.replaceState (no event), so every hashchange
@@ -58,19 +83,29 @@ export function navigate(hash) { history.pushState(null, '', hash); render(); }
 window.tlNavigate = navigate;
 
 // ---------------------------------------------------------------- theme
-const isDark = () => document.documentElement.getAttribute('data-theme') === 'dark'
-  || (!document.documentElement.getAttribute('data-theme') && matchMedia('(prefers-color-scheme: dark)').matches);
-function applyThemeIcon() { clear($('#themeBtn')).append(icon(isDark() ? 'sun' : 'moon')); }
+// Light is the default; dark is opt-in and remembered (applied before first paint by js/theme-init.js).
+const isDark = () => document.documentElement.getAttribute('data-theme') === 'dark';
+function applyThemeIcon() {
+  clear($('#themeBtn .icon-btn')).append(icon(isDark() ? 'sun' : 'moon'));
+  $('#themeBtn').setAttribute('aria-label', isDark() ? 'Switch to light mode' : 'Switch to dark mode');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', isDark() ? '#111113' : '#ECEDF0');
+}
 $('#themeBtn').addEventListener('click', () => {
   const next = isDark() ? 'light' : 'dark';
-  document.documentElement.setAttribute('data-theme', next);
+  if (next === 'dark') document.documentElement.setAttribute('data-theme', 'dark'); else document.documentElement.removeAttribute('data-theme');
   try { localStorage.setItem('tl.theme', next); } catch { /* ignore */ }
   applyThemeIcon();
   emit('theme');
   render(); // charts and map tiles pick up the new colors
 });
-applyThemeIcon();
 $$('[data-icon]').forEach((el) => el.replaceWith(icon(el.dataset.icon)));
+applyThemeIcon();
+$('#refreshBtn').addEventListener('click', async () => { await refreshTicker(); render(); toast('Prices refreshed'); });
+
+// Segmented toggles and the bottom nav get a sliding orange indicator, wherever they appear.
+const attachIndicators = (node) => { if (node.querySelectorAll) node.querySelectorAll('.seg:not(.veh-cats):not(.has-ind)').forEach((t) => slideIndicator(t)); };
+new MutationObserver((ms) => { for (const m of ms) m.addedNodes.forEach(attachIndicators); }).observe(document.body, { childList: true, subtree: true });
+slideIndicator($('.bottomnav'));
 
 // ---------------------------------------------------------------- mobile "more" menu
 function renderMoreMenu() {
@@ -91,17 +126,20 @@ export function renderUserBox() {
   renderMoreMenu();
   renderBell();
   if (!state.user) {
-    box.append(h('button', { class: 'btn small primary', type: 'button', onClick: () => authDialog() }, 'Sign in'));
+    const next = encodeURIComponent(location.hash.replace(/^#\/?/, '') || 'plan');
+    box.append(h('div', { class: 'auth-btns' },
+      h('a', { class: 'btn small ghost', href: `#/signin?next=${next}` }, 'Sign in'),
+      h('a', { class: 'btn small primary', href: `#/signup?next=${next}` }, 'Sign up')));
     return;
   }
   const initials = state.user.name.split(/\s+/).map((s) => s[0]).join('').slice(0, 2).toUpperCase();
   box.append(h('div', { class: 'user-chip' },
-    state.user.role === 'admin' ? h('a', { class: 'btn small hide-sm', href: '#/admin', title: 'Integration Monitor' }, icon('gear'), 'Monitor') : null,
-    dropdown(h('button', { class: 'avatar', type: 'button', title: state.user.name, style: { border: 0, cursor: 'pointer' } }, initials), (menu, close) => {
+    dropdown(h('button', { class: 'avatar', type: 'button', title: state.user.name, 'aria-label': `Account menu for ${state.user.name}` }, initials), (menu, close) => {
       menu.append(
-        h('div', { style: { padding: '6px 10px' } }, h('b', null, state.user.name), h('small', { class: 'muted', style: { display: 'block' } }, state.user.email)),
+        h('div', { class: 'who' }, h('b', null, state.user.name), h('small', null, state.user.email)),
         h('hr'),
         h('a', { href: '#/garage', onClick: close }, icon('car'), 'My Garage'),
+        h('a', { href: '#/garage?tab=alerts', onClick: close }, icon('bell'), 'Price alerts'),
         state.user.role === 'admin' ? h('a', { href: '#/admin', onClick: close }, icon('gear'), 'Integration Monitor') : null,
         h('button', { type: 'button', onClick: async () => {
           close();
@@ -112,39 +150,20 @@ export function renderUserBox() {
     }, { align: 'right' })));
 }
 
+/**
+ * Sign-in is a full page now (#/signin, #/signup). Kept for callers like "Save trip": it opens the page
+ * with ?next=<current route>, and the page brings the visitor back there after signing in.
+ * Resolves to null because the current page is left; the action can be repeated after returning.
+ */
 export async function authDialog(mode = 'login') {
-  let current = mode;
-  const err = h('div', { class: 'alert danger hidden' });
-  const name = h('input', { type: 'text', autocomplete: 'name', placeholder: 'Juan Dela Cruz' });
-  const email = h('input', { type: 'email', autocomplete: 'email', placeholder: 'you@example.com' });
-  const pass = h('input', { type: 'password', autocomplete: 'current-password', placeholder: 'At least 8 characters' });
-  const nameField = h('div', { class: 'field hidden' }, h('label', null, 'Name'), name);
-  const switcher = h('p', { class: 'muted', style: { marginTop: '10px', fontSize: '.88rem' } });
-  const body = h('form', { onSubmit: (e) => e.preventDefault() }, nameField,
-    h('div', { class: 'field' }, h('label', null, 'Email'), email),
-    h('div', { class: 'field' }, h('label', null, 'Password'), pass), err, switcher);
-  const sync = () => {
-    nameField.classList.toggle('hidden', current !== 'register');
-    pass.autocomplete = current === 'register' ? 'new-password' : 'current-password';
-    clear(switcher).append(current === 'login' ? 'New here? ' : 'Have an account? ',
-      h('a', { href: '#', onClick: (e) => { e.preventDefault(); current = current === 'login' ? 'register' : 'login'; sync(); } }, current === 'login' ? 'Create an account' : 'Sign in'),
-      current === 'register' ? ' The first account becomes the admin.' : '');
-  };
-  sync();
-  const result = await modal('Sign in to TipidLitro', body, [
-    { label: 'Cancel', value: null },
-    { label: 'Continue', primary: true, onClick: async () => {
-      try {
-        return await api(current === 'login' ? '/auth/login' : '/auth/register', { method: 'POST', body: { name: name.value, email: email.value, password: pass.value } });
-      } catch (e) { err.textContent = e.message; err.classList.remove('hidden'); return false; }
-    } },
-  ]);
-  if (result) {
-    state.user = result; renderUserBox(); emit('auth'); toast(`Welcome, ${result.name.split(' ')[0]}!`);
-    // Only pages that are entirely about the account re-render; the planner keeps your trip.
-    if (['garage', 'admin'].includes(currentRoute)) render();
-  }
-  return result;
+  const next = encodeURIComponent(location.hash.replace(/^#\/?/, '') || 'plan');
+  location.hash = `#/${mode === 'register' ? 'signup' : 'signin'}?next=${next}`;
+  return null;
+}
+/** Called by the auth page after a successful sign-in or sign-up. */
+export function onSignedIn(user) {
+  state.user = user; renderUserBox(); emit('auth');
+  toast(`Welcome, ${user.name.split(' ')[0]}!`, 'info', 3200, { mascot: 'wave' });
 }
 window.tlAuth = authDialog;
 
@@ -202,7 +221,7 @@ async function refreshTicker() {
       el.append(h('span', { class: 'sep' }, '|'), h('span', { class: 'tk' }, `Adjustment ${fmt.date(adj.weekStart, { month: 'short', day: 'numeric' })}:`));
       for (const [k, label] of [['GASOLINE', 'Gas'], ['DIESEL', 'Diesel'], ['KEROSENE', 'Kero']]) {
         if (adj[k] == null) continue;
-        el.append(h('span', { class: 'tk' }, label, h('b', { class: adj[k] > 0 ? 'up' : adj[k] < 0 ? 'down' : '' }, `${adj[k] > 0 ? '▲' : adj[k] < 0 ? '▼' : ''}${fmt.signedPeso(adj[k])}`)));
+        el.append(h('span', { class: 'tk' }, label, h('b', { class: adj[k] > 0 ? 'up' : adj[k] < 0 ? 'down' : '' }, `${adj[k] > 0 ? '▲ ' : adj[k] < 0 ? '▼ ' : ''}${fmt.peso(Math.abs(adj[k]))}`)));
       }
     }
     if (status.doe?.checkedAt) el.append(h('span', { class: 'sep' }, '|'), h('span', { class: 'tk faint', title: 'TipidLitro checks the DOE website every hour' }, `DOE checked ${fmt.ago(status.doe.checkedAt)}`));
