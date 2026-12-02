@@ -3,3 +3,8 @@ data/
 .env
 *.log
 .DS_Store
+
+# Locally installed agent skills (ui-ux-pro-max, impeccable, Emil Kowalski) — not part of the app
+.claude/skills/
+.claude/agents/
+skills-lock.json

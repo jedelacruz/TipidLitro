@@ -15,7 +15,9 @@
     "sync:prices": "node --disable-warning=ExperimentalWarning server/cli.js prices",
     "check": "node --disable-warning=ExperimentalWarning server/cli.js check",
     "make-admin": "node --disable-warning=ExperimentalWarning server/cli.js admin",
-    "backfill": "node --disable-warning=ExperimentalWarning server/cli.js backfill"
+    "backfill": "node --disable-warning=ExperimentalWarning server/cli.js backfill",
+    "tokens": "node scripts/build-tokens.mjs",
+    "fonts": "python scripts/build-fonts.py && node scripts/fonts-woff2.mjs"
   },
   "dependencies": {
     "chart.js": "^4.6.1",
