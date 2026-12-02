@@ -5,9 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>TipidLitro — Fuel Cost Planner PH</title>
   <meta name="description" content="Estimate trip fuel costs in the Philippines from official DOE pump prices, live routing, weather and elevation." />
-  <meta name="theme-color" content="#ea580c" />
+  <meta name="theme-color" content="#F1E7DA" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#26201B" media="(prefers-color-scheme: dark)" />
+  <meta name="color-scheme" content="light dark" />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="preload" href="/fonts/OnestTL-Regular.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/fonts/GabaritoTL-Bold.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/vendor/leaflet/leaflet.css" />
   <link rel="stylesheet" href="/css/app.css" />
   <script src="/js/theme-init.js"></script>
@@ -32,14 +36,13 @@
     </nav>
     <div class="top-actions">
       <div class="menu-wrap more-btn" id="moreBox"></div>
-      <a class="icon-btn" href="#/about" title="Help & how it works" aria-label="Help" style="font-weight:800;text-decoration:none">?</a>
+      <a class="icon-btn" href="#/about" title="Help &amp; how it works" aria-label="Help">?</a>
       <button class="icon-btn" id="themeBtn" type="button" aria-label="Toggle dark mode" title="Toggle dark mode"></button>
       <div class="menu-wrap" id="bellBox"></div>
       <div id="userBox"></div>
     </div>
   </header>
-  <div class="ticker" id="ticker" aria-live="polite"></div>
-  <div id="updateBanner"></div>
+  <div class="ticker" id="ticker" aria-live="polite"><span class="tk"><span class="skeleton tk-skel"></span></span><span class="tk"><span class="skeleton tk-skel"></span></span><span class="tk"><span class="skeleton tk-skel"></span></span><div id="updateBanner"></div></div>
   <main id="main" tabindex="-1"></main>
   <footer class="footer">
     <span>Prices: Department of Energy (DOE) weekly monitoring reports. Maps © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors.</span>

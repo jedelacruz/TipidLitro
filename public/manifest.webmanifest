@@ -4,8 +4,8 @@
   "description": "Trip fuel cost estimates from official DOE pump prices, routing, weather and elevation.",
   "start_url": "/#/plan",
   "display": "standalone",
-  "background_color": "#f7f5f2",
-  "theme_color": "#ea580c",
+  "background_color": "#F1E7DA",
+  "theme_color": "#F1E7DA",
   "icons": [
     { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
   ]

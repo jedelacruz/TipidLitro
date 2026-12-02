@@ -1,8 +1,12 @@
 // Offline support: app shell is cached; price/forecast API responses are network-first with
 // the last good copy kept for offline use.
-const SHELL = 'tl-shell-v3';
+const SHELL = 'tl-shell-v4';
 const DATA = 'tl-data-v2';
-const SHELL_FILES = ['/', '/index.html', '/css/app.css', '/js/app.js', '/js/lib.js', '/js/ui.js', '/js/theme-init.js', '/icon.svg', '/vendor/leaflet/leaflet.css', '/vendor/leaflet/leaflet.js', '/vendor/chart/chart.umd.js'];
+const FONTS = ['OnestTL-Regular', 'OnestTL-SemiBold', 'GabaritoTL-SemiBold', 'GabaritoTL-Bold', 'MartianMonoTL-Regular', 'MartianMonoTL-SemiBold'].map((f) => `/fonts/${f}.woff2`);
+const SHELL_FILES = ['/', '/index.html', '/css/app.css', '/js/app.js', '/js/lib.js', '/js/ui.js', '/js/media.js', '/js/chat.js', '/js/theme-init.js', '/icon.svg', '/media/manifest.json',
+  '/media/placeholders/mascot-idle.svg', '/media/placeholders/mascot-thinking.svg', '/illustrations/offline.svg', '/illustrations/error.svg',
+  '/vendor/leaflet/leaflet.css', '/vendor/leaflet/leaflet.js', '/vendor/chart/chart.umd.js', ...FONTS];
+const CACHE_STATIC = ['/js/', '/css/', '/vendor/', '/fonts/', '/illustrations/', '/media/'];
 const OFFLINE_API = ['/api/prices/summary', '/api/prices/region/', '/api/prices/weeks', '/api/prices/history', '/api/forecast', '/api/news', '/api/vehicles', '/api/status'];
 
 self.addEventListener('install', (e) => {
@@ -26,7 +30,7 @@ self.addEventListener('fetch', (e) => {
   }
   // Static files: network first (so updates show immediately), cache as fallback.
   e.respondWith(fetch(e.request).then((res) => {
-    if (res.ok && (url.pathname.startsWith('/js/') || url.pathname.startsWith('/css/') || url.pathname.startsWith('/vendor/'))) {
+    if (res.ok && CACHE_STATIC.some((p) => url.pathname.startsWith(p)) && !url.pathname.endsWith('.mp4') && !url.pathname.endsWith('.webm')) {
       const copy = res.clone(); caches.open(SHELL).then((c) => c.put(e.request, copy));
     }
     return res;

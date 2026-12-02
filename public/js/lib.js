@@ -1,4 +1,6 @@
-// Shared front-end helpers: DOM builder, API client, formatting, toasts, modals, icons, state.
+// Shared front-end helpers: DOM builder, API client, formatting, toasts, modals, icons, state,
+// illustrations, charts and small motion helpers.
+import { mascot } from './media.js';
 
 /** h('div', {class:'x', onClick}, ...children) — children strings become text nodes (XSS-safe). */
 export function h(tag, attrs, ...children) {
@@ -82,16 +84,24 @@ export const PRODUCT_LABELS = {
 };
 export const SHORT_PRODUCT = { RON91: 'RON91', RON95: 'RON95', RON97_100: 'RON97/100', RON97: 'RON97', RON100: 'RON100', DIESEL: 'Diesel', DIESEL_PLUS: 'Diesel+', KEROSENE: 'Kerosene', ELECTRICITY: 'kWh' };
 export const REGIONS = ['NCR', 'North Luzon', 'South Luzon', 'Visayas', 'Mindanao'];
+/** Readable ink (white or dark brown) for text on a colored pin or badge (WCAG AA). */
+export function inkOn(hex) {
+  const m = String(hex).replace('#', '');
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(m.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  const L = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return 1.05 / (L + 0.05) >= 4.5 ? '#ffffff' : '#2A1606';
+}
 export const BRAND_COLORS = {
   Petron: '#1d4ed8', Shell: '#e5a000', Caltex: '#d32f2f', Phoenix: '#f97316', Total: '#c2185b', 'Flying V': '#7c3aed', Unioil: '#0e7490',
   Seaoil: '#0284c7', PTT: '#2563eb', Cleanfuel: '#16a34a', Jetti: '#ea580c', 'Petro Gazz': '#be123c', Independent: '#64748b',
 };
 export const brandColor = (b) => BRAND_COLORS[b] || '#64748b';
 
-export function toast(msg, type = 'info', ms = 3200) {
-  const el = h('div', { class: `toast ${type}` }, msg);
+/** Toast. type: info | error. opts.mascot: a mascot state shown beside the text (e.g. 'celebrate'). */
+export function toast(msg, type = 'info', ms = 3200, opts = {}) {
+  const el = h('div', { class: `toast ${type}`, role: type === 'error' ? 'alert' : 'status' }, opts.mascot ? mascot(opts.mascot, { size: 28 }) : null, h('span', null, msg));
   document.getElementById('toasts').append(el);
-  setTimeout(() => el.remove(), ms);
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 200); }, ms);
 }
 
 export function debounce(fn, ms = 300) {
@@ -124,8 +134,59 @@ export function modal(title, body, actions = []) {
   });
 }
 
-export const loading = (text = 'Loading…') => h('div', { class: 'loading' }, h('span', { class: 'spinner' }), text);
-export const empty = (ico, title, text, action) => h('div', { class: 'empty' }, h('div', { class: 'ico' }, ico), h('h3', null, title), text ? h('p', null, text) : null, action || null);
+/** Loading state: the mascot "thinking" next to a short line (no spinner). */
+export const loading = (text = 'Loading…') => h('div', { class: 'loading', role: 'status' }, mascot('thinking', { size: 48 }), h('span', null, text));
+/** Skeleton block for content that is on its way. */
+export const skeleton = (width = '100%', height = 16) => h('div', { class: 'skeleton', style: { width, height: `${height}px` }, 'aria-hidden': 'true' });
+
+/** Illustrations live in public/illustrations/<name>.svg and are inlined so they follow the theme. */
+export const ILLUSTRATIONS = new Set(['planner-hero', 'empty-trips', 'empty-garage', 'empty-alerts', 'empty-stations', 'empty-news', 'empty-prices', 'error', 'offline', 'locked', 'tour-where', 'tour-vehicle', 'tour-result', 'tour-more', 'watch-hike', 'watch-rollback', 'help']);
+const svgCache = new Map();
+function inlineSvg(url, box) {
+  if (!svgCache.has(url)) svgCache.set(url, fetch(url).then((r) => (r.ok ? r.text() : '')).catch(() => ''));
+  svgCache.get(url).then((txt) => { if (txt) box.innerHTML = txt; });
+  return box;
+}
+export function illustration(name, { className = '', decorative = true } = {}) {
+  const box = h('div', { class: `ill ${className}`, style: { aspectRatio: '4 / 3' }, 'aria-hidden': decorative ? 'true' : undefined });
+  return inlineSvg(`/illustrations/${name}.svg`, box);
+}
+/** Small line icon for a vehicle (public/illustrations/vehicles/<name>.svg, uses currentColor). */
+export function vehicleIcon(name) { return inlineSvg(`/illustrations/vehicles/${name}.svg`, h('span', { class: 'vi', 'aria-hidden': 'true', style: { display: 'block' } })); }
+/** Which vehicle icon fits a preset or garage vehicle. */
+export function vehicleIconName({ slug = '', category, fuel }) {
+  const ev = fuel === 'electric';
+  if (category === 'motorcycle') return ev ? 'escooter' : /tmx|raider|barako/.test(slug) ? 'motorbike' : 'scooter';
+  if (category === 'tricycle') return ev ? 'etrike' : 'tricycle';
+  if (category === 'car') return ev ? 'evcar' : /wigo|mirage|hatch/.test(slug) ? 'hatchback' : 'sedan';
+  if (category === 'suv') return ev ? 'evsuv' : 'suv';
+  if (category === 'jeepney') return ev ? 'ejeepney' : 'jeepney';
+  return ['mpv', 'pickup', 'van', 'truck'].includes(category) ? category : 'custom';
+}
+
+/**
+ * Empty state: illustration, title, one line of guidance, optional action.
+ * ill: an illustration name from ILLUSTRATIONS. opts.mascot adds the mascot (e.g. 'idle').
+ */
+export function empty(ill, title, text, action, opts = {}) {
+  const art = ILLUSTRATIONS.has(ill) ? illustration(ill) : null;
+  return h('div', { class: 'empty' }, art, opts.mascot ? mascot(opts.mascot, { size: 56 }) : null, h('h3', null, title), text ? h('p', null, text) : null, action || null);
+}
+
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Count a number up (250 ms, ease-out). Jumps straight to the end under reduced motion. */
+export function countUp(el, to, format, { from = 0, ms = 250 } = {}) {
+  if (reduced() || from === to || !Number.isFinite(to)) { el.textContent = format(to); return; }
+  const t0 = performance.now();
+  const ease = (t) => 1 - (1 - t) ** 3;
+  const step = (now) => {
+    const t = Math.min(1, (now - t0) / ms);
+    el.textContent = format(from + (to - from) * ease(t));
+    if (t < 1) requestAnimationFrame(step);
+  };
+  el.textContent = format(from);
+  requestAnimationFrame(step);
+}
 export const alertBox = (level, text) => h('div', { class: `alert ${level}` }, icon(level === 'danger' || level === 'warn' ? 'alert' : 'info'), h('div', null, text));
 
 const ICONS = {
@@ -162,10 +223,17 @@ const ICONS = {
   calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
   star: '<path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/>',
   copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>',
+  play: '<path d="M8 5.5v13l11-6.5z" fill="currentColor"/>',
+  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  list: '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
+  map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
+  chev: '<path d="m6 9 6 6 6-6"/>',
+  up: '<path d="M12 5l7 12H5z" fill="currentColor" stroke="none"/>',
+  down: '<path d="M12 19 5 7h14z" fill="currentColor" stroke="none"/>',
 };
 export function icon(name, cls = '') {
   const s = h('span', { class: 'ico-wrap', 'aria-hidden': 'true' });
-  s.innerHTML = `<svg class="i ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ''}</svg>`;
+  s.innerHTML = `<svg class="i ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ''}</svg>`;
   return s;
 }
 
@@ -215,28 +283,52 @@ export function getLocation() {
 export function themeColors() {
   const cs = getComputedStyle(document.documentElement);
   const v = (n) => cs.getPropertyValue(n).trim();
-  return { text: v('--muted'), grid: v('--border'), brand: v('--brand'), red: v('--red'), amber: v('--amber'), blue: v('--blue'), faint: v('--faint'), surface: v('--surface') };
+  return {
+    text: v('--muted'), ink: v('--text'), grid: v('--hairline'), brand: v('--brand'), red: v('--red'), green: v('--green'), amber: v('--amber'), blue: v('--brand-strong'), faint: v('--faint'),
+    surface: v('--surface'), bg: v('--bg'), up: v('--up'), down: v('--down'), edge: v('--edge'), font: v('--font'), mono: v('--mono'),
+    heat: [1, 2, 3, 4, 5].map((i) => v(`--heat-${i}`)),
+  };
 }
-export const SERIES_COLORS = ['#ea580c', '#0ea5e9', '#7c3aed', '#16a34a', '#e11d48', '#64748b', '#ca8a04', '#0f766e'];
+/** Chart series colors (warm-first, from design/tokens.json). Updated in place when the theme changes. */
+export const SERIES_COLORS = [];
+function refreshSeries() {
+  const cs = getComputedStyle(document.documentElement);
+  const next = Array.from({ length: 8 }, (_, i) => cs.getPropertyValue(`--series-${i + 1}`).trim()).filter(Boolean);
+  SERIES_COLORS.splice(0, SERIES_COLORS.length, ...(next.length ? next : ['#E8651A', '#8A4B23', '#C79A1E', '#3F7F78', '#9C4F6B', '#6E7F3A', '#8C7B6D', '#B5651D']));
+}
+refreshSeries();
 /** Current brand color (orange; lighter in dark mode) for maps and charts. */
-export const brandHex = () => themeColors().brand || '#ea580c';
+export const brandHex = () => themeColors().brand || '#F26A1B';
 
+/** Every chart uses this: same fonts, gridlines, tooltip style and series colors in both themes. */
 export function makeChart(canvas, config) {
+  refreshSeries();
   const c = themeColors();
   const Chart = window.Chart;
   Chart.defaults.color = c.text;
   Chart.defaults.borderColor = c.grid;
-  Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
-  const chart = new Chart(canvas, {
+  Chart.defaults.font.family = c.font || getComputedStyle(document.body).fontFamily;
+  Chart.defaults.font.size = 12;
+  const userPlugins = config.options?.plugins || {};
+  const tooltip = {
+    backgroundColor: c.surface, titleColor: c.ink, bodyColor: c.ink, footerColor: c.text, borderColor: c.edge, borderWidth: 1,
+    padding: 10, cornerRadius: 10, boxPadding: 4, usePointStyle: true,
+    titleFont: { family: c.font, weight: '600', size: 12 }, bodyFont: { family: c.mono, size: 12 },
+    ...(userPlugins.tooltip || {}),
+  };
+  return new Chart(canvas, {
     ...config,
     options: {
-      responsive: true, maintainAspectRatio: false, animation: { duration: 250 },
+      responsive: true, maintainAspectRatio: false, animation: matchMedia('(prefers-reduced-motion: reduce)').matches ? false : { duration: 250 },
       interaction: { mode: 'index', intersect: false },
-      plugins: { legend: { labels: { boxWidth: 12, boxHeight: 12, usePointStyle: true } }, ...(config.options?.plugins || {}) },
       ...config.options,
+      plugins: { legend: { labels: { boxWidth: 10, boxHeight: 10, usePointStyle: true, padding: 14 } }, ...userPlugins, tooltip },
     },
   });
-  return chart;
+}
+/** The caption under every DOE chart: "Source: DOE, week of …". */
+export function chartCaption(weekStart, weekEnd, extra = '') {
+  return h('p', { class: 'chart-caption' }, `Source: DOE${weekStart ? `, week of ${fmt.week(weekStart, weekEnd)}` : ''}${extra ? `. ${extra}` : ''}`);
 }
 
 /** Wait for the deferred vendor scripts (Leaflet, Chart.js). */

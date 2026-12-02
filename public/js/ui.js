@@ -2,6 +2,7 @@
 // page headers with a help button, plain-language tips for jargon, tabs, sections, KPI tiles,
 // and a short guided tour for first-time visitors.
 import { h, icon, modal, store } from './lib.js';
+import { MASCOT_NAME, mascot } from './media.js';
 
 /** Plain-language explanations of the words people see around the app. */
 export const GLOSSARY = {
@@ -106,7 +107,7 @@ export function startTour(steps, key = 'tour') {
     const r = current.getBoundingClientRect();
     const pad = 6;
     Object.assign(spot.style, { top: `${r.top - pad}px`, left: `${r.left - pad}px`, width: `${r.width + pad * 2}px`, height: `${r.height + pad * 2}px` });
-    const pw = Math.min(330, window.innerWidth - 24);
+    const pw = Math.min(380, window.innerWidth - 24);
     const below = r.bottom + 12 + 180 < window.innerHeight;
     const top = below ? r.bottom + 12 : Math.max(12, r.top - 12 - pop.offsetHeight);
     const left = Math.min(Math.max(12, r.left), window.innerWidth - pw - 12);
@@ -118,9 +119,11 @@ export function startTour(steps, key = 'tour') {
     current = find(s);
     if (!visible(current)) { if (i < steps.length - 1) { i++; show(); } else end(); return; }
     current.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const host = i === 0 ? 'wave' : i === steps.length - 1 ? 'celebrate' : 'idle';
+    pop.setAttribute('aria-label', `${MASCOT_NAME}'s tour, step ${i + 1} of ${steps.length}`);
     pop.replaceChildren(
-      h('div', { class: 'tour-step' }, `Step ${i + 1} of ${steps.length}`),
-      h('h3', null, s.title), h('p', null, s.text),
+      h('div', { class: 'tour-host' }, mascot(host, { size: 64 }),
+        h('div', null, h('div', { class: 'tour-step' }, `Step ${i + 1} of ${steps.length}`), h('h3', null, s.title), h('p', null, s.text))),
       h('div', { class: 'row between' },
         h('button', { class: 'btn small ghost', type: 'button', onClick: end }, 'Skip tour'),
         h('div', { class: 'row', style: { gap: '6px' } },
