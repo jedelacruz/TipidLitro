@@ -11,7 +11,7 @@ import {
 import { api, prefs } from '../../lib/api';
 import { useApp } from '../../lib/app-context';
 import { fmt, FUEL_PRODUCTS, PRODUCT_LABELS } from '../../lib/format';
-import { inkOn, brandColor, useTheme } from '../../lib/theme';
+import { brandColor, pinColors, useTheme } from '../../lib/theme';
 
 const CUBAO = { lat: 14.6199, lng: 121.0509, label: 'Cubao, Quezon City' };
 const RADII = [[1500, '1.5 km'], [3000, '3 km'], [5000, '5 km'], [10000, '10 km']];
@@ -110,8 +110,8 @@ export default function Stations() {
           <Marker coordinate={{ latitude: center.lat, longitude: center.lng }} title="Search center" pinColor={t.text} />
           {rows.map((s) => (
             <Marker key={s.osmId} coordinate={{ latitude: s.lat, longitude: s.lng }} onPress={() => setSelected(s.osmId)} tracksViewChanges={tracks || s.osmId === selected} title={s.name} description={`${s.brand} · ${fmt.num(s.distanceKm, 2)} km`}>
-              <View style={{ backgroundColor: brandColor(s.brand), borderRadius: 99, paddingHorizontal: 7, paddingVertical: 3, borderWidth: s.osmId === selected ? 3 : 2, borderColor: s.osmId === selected ? t.brand : '#FFF6EC' }}>
-                <Text style={{ color: inkOn(brandColor(s.brand)), fontSize: 11, fontFamily: 'OnestTL-SemiBold' }}>{s.price != null ? `₱${s.price.toFixed(2)}` : s.brand.slice(0, 8)}</Text>
+              <View style={{ backgroundColor: pinColors(brandColor(s.brand))[0], borderRadius: 99, paddingHorizontal: 7, paddingVertical: 3, borderWidth: s.osmId === selected ? 3 : 2, borderColor: s.osmId === selected ? t.brand : '#FFF6EC' }}>
+                <Text style={{ color: pinColors(brandColor(s.brand))[1], fontSize: 11, fontFamily: 'OnestTL-SemiBold' }}>{s.price != null ? `₱${s.price.toFixed(2)}` : s.brand.slice(0, 8)}</Text>
               </View>
             </Marker>
           ))}

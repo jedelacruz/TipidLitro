@@ -1,6 +1,6 @@
 // Trip Planner: where → vehicle → (optional extras) → a plain-language peso answer,
 // with details (breakdown, history, elevation, weather, comparison) one tab away.
-import { PRODUCT_LABELS, alertBox, api, brandHex, chartCaption, clear, countUp, debounce, downloadGpx, dropdown, empty, fmt, getLocation, h, icon, loading, makeChart, modal, on, openInMenu, setQuery, skeleton, state, store, themeColors, toast, vehicleIcon, vehicleIconName } from '../lib.js';
+import { PRODUCT_LABELS, alertBox, api, brandHex, chartCaption, clear, countUp, debounce, downloadGpx, dropdown, empty, fmt, getLocation, h, icon, loading, makeChart, modal, on, openInMenu, setQuery, skeleton, state, store, themeColors, toast, vehicleIcon, vehicleIconName, vendorsReady } from '../lib.js';
 import { MASCOT_NAME, mascot, mediaVideo } from '../media.js';
 import { helpButton, startTour, tabBar, term, tip } from '../ui.js';
 
@@ -188,7 +188,7 @@ export async function render(root, params) {
       rangeOut));
 
   const welcome = h('div', { class: 'card welcome' },
-    mediaVideo('heroVideo'),
+    mediaVideo('heroVideo', { eager: true }),
     h('div', { class: 'row', style: { flexWrap: 'nowrap', gap: '12px', marginBottom: '6px' } }, mascot('wave', { size: 52 }),
       h('h3', { style: { margin: 0 } }, 'Welcome to TipidLitro')),
     h('p', { class: 'muted', style: { margin: 0 } }, 'See how much fuel your trip will cost, based on this week\'s official DOE pump prices.'),
@@ -254,7 +254,8 @@ export async function render(root, params) {
   sheetHandle.addEventListener('pointerup', endDrag);
   sheetHandle.addEventListener('pointercancel', endDrag);
   panel.addEventListener('focusin', (e) => { if (phoneMq.matches && sheet === 'peek' && e.target !== sheetHandle) setSheet('half'); });
-  const onResize = () => { measureChrome(); if (phoneMq.matches) setSheet(sheet); map.invalidateSize(); };
+  let destroyed = false;
+  const onResize = () => { if (destroyed) return; measureChrome(); if (phoneMq.matches) setSheet(sheet); map.invalidateSize(); };
   window.addEventListener('resize', onResize);
   requestAnimationFrame(onResize);
 
@@ -501,6 +502,7 @@ export async function render(root, params) {
       };
       const prevSelected = S.result ? S.selected : null;
       S.result = await api('/trip/estimate', { method: 'POST', body });
+      await vendorsReady(['Chart']); // the result tabs draw charts
       S.selected = prevSelected != null && prevSelected < S.result.routes.length ? prevSelected : S.result.recommendedIndex;
       if (compare) S.detailTab = 'compare';
       setQuery(shareParams());
@@ -810,5 +812,5 @@ export async function render(root, params) {
   }
   if (params.tour) setTimeout(runTour, 600);
 
-  return () => { offAuth(); document.body.classList.remove('sheet-full'); window.removeEventListener('resize', onResize); map.remove(); S.charts.forEach((c) => c.destroy()); };
+  return () => { destroyed = true; offAuth(); document.body.classList.remove('sheet-full'); window.removeEventListener('resize', onResize); map.remove(); S.charts.forEach((c) => c.destroy()); };
 }

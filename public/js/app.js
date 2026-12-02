@@ -3,6 +3,9 @@
 import { $, $$, api, clear, dropdown, emit, empty, fmt, h, icon, modal, parseHash, skeleton, state, store, toast, vendorsReady } from './lib.js';
 import { initChat } from './chat.js';
 
+// Leaflet's stylesheet is only needed by the map, so it loads without blocking the first paint.
+document.head.append(h('link', { rel: 'stylesheet', href: '/vendor/leaflet/leaflet.css' }));
+
 const VIEWS = {
   plan: () => import('./views/planner.js'),
   prices: () => import('./views/prices.js'),
@@ -13,6 +16,9 @@ const VIEWS = {
   admin: () => import('./views/admin.js'),
   about: () => import('./views/about.js'),
 };
+// Which deferred vendor script each page needs before it can draw. The planner only needs the map at
+// first (it waits for Chart.js itself before drawing a result), so it is not held up by Chart.js.
+const NEEDS = { plan: ['L'], stations: ['L'], news: [], about: [] };
 const TITLES = { plan: 'Trip Planner', prices: 'Fuel Prices', watch: 'Price Watch', stations: 'Stations', news: 'Fuel News', garage: 'My Garage', admin: 'Integration Monitor', about: 'Help' };
 
 let cleanup = null;
@@ -33,7 +39,7 @@ async function render() {
   // its late updates land in a detached node instead of the new page.
   const root = h('div', { class: 'view' });
   clear($('#main')).append(root);
-  await vendorsReady();
+  await vendorsReady(NEEDS[name] || ['Chart']);
   try {
     const mod = await VIEWS[name]();
     if (seq !== renderSeq) return; // a newer navigation started meanwhile

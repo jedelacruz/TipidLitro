@@ -2,6 +2,7 @@
 import express from 'express';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { config, ROOT } from './config.js';
 import { closeDb, initDb } from './db/index.js';
 import { sessionMiddleware } from './lib/auth.js';
@@ -36,6 +37,40 @@ app.use('/api', express.json({ limit: '300kb' }), sessionMiddleware, api);
 app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Not found')));
 
 const publicDir = path.join(ROOT, 'public');
+
+// Gzip for static text files (JS, CSS, SVG, JSON, HTML), using Node's built-in zlib (no extra dependency).
+// Compressed copies are cached in memory per file version (path + size + mtime).
+const GZIP_TYPES = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json', '.html': 'text/html; charset=utf-8' };
+const gzCache = new Map();
+function gzipStatic(dir, cacheControl = 'no-cache') {
+  return async (req, res, next) => {
+    if (req.method !== 'GET' || !/\bgzip\b/.test(req.headers['accept-encoding'] || '')) return next();
+    let rel;
+    try { rel = decodeURIComponent(req.path); } catch { return next(); }
+    const type = GZIP_TYPES[path.extname(rel).toLowerCase()];
+    if (!type) return next();
+    const file = path.join(dir, rel);
+    if (!file.startsWith(dir + path.sep)) return next();
+    let st;
+    try { st = await fs.stat(file); } catch { return next(); }
+    if (!st.isFile()) return next();
+    const key = `${file}:${st.size}:${st.mtimeMs}`;
+    let gz = gzCache.get(key);
+    if (!gz) { gz = zlib.gzipSync(await fs.readFile(file), { level: 9 }); gzCache.set(key, gz); }
+    const etag = `W/"${st.size.toString(16)}-${Math.round(st.mtimeMs).toString(16)}-gz"`;
+    res.setHeader('Vary', 'Accept-Encoding');
+    res.setHeader('ETag', etag);
+    res.setHeader('Cache-Control', cacheControl);
+    if (req.headers['if-none-match'] === etag) return res.status(304).end();
+    res.setHeader('Content-Type', type);
+    res.setHeader('Content-Encoding', 'gzip');
+    res.setHeader('Content-Length', gz.length);
+    return res.end(gz);
+  };
+}
+app.use('/vendor/leaflet', gzipStatic(path.join(ROOT, 'node_modules/leaflet/dist'), 'public, max-age=604800'));
+app.use('/vendor/chart', gzipStatic(path.join(ROOT, 'node_modules/chart.js/dist'), 'public, max-age=604800'));
+app.use(gzipStatic(publicDir));
 app.use('/vendor/leaflet', express.static(path.join(ROOT, 'node_modules/leaflet/dist'), { maxAge: '7d' }));
 app.use('/vendor/chart', express.static(path.join(ROOT, 'node_modules/chart.js/dist'), { maxAge: '7d' }));
 // Which real photos/videos/mascot files exist (so the web app can show placeholders without 404s).

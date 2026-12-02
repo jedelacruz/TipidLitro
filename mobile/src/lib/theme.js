@@ -137,7 +137,7 @@ export const SERIES_DARK = ["#FF8A3D","#D99A6C","#E6C04F","#6FB5AC","#D58AA6","#
 export const SCALE = {
   "xs": {
     "fontSize": 12.5,
-    "lineHeight": 16
+    "lineHeight": 17
   },
   "sm": {
     "fontSize": 14,
@@ -194,12 +194,25 @@ export const BRAND_COLORS = {
 };
 export const brandColor = (b) => BRAND_COLORS[b] || '#64748b';
 
-/** Readable ink (white or dark brown) for text on a brand-colored pin or badge. */
-export function inkOn(hex) {
-  const h = hex.replace('#', '');
+const lum = (hex) => {
+  const h = String(hex).replace('#', '');
   const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-  const L = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  return (1.05 / (L + 0.05)) >= 4.5 ? '#ffffff' : '#2A1606';
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+/** Readable ink (white or dark brown) for text on a brand-colored pin or badge: whichever contrasts more. */
+export function inkOn(hex) {
+  const L = lum(hex);
+  return 1.05 / (L + 0.05) >= (L + 0.05) / (lum('#2A1606') + 0.05) ? '#ffffff' : '#2A1606';
+}
+/** [background, ink] for a brand pin: darkens the brand color slightly if needed so the label passes AA. */
+export function pinColors(hex) {
+  let c = String(hex).replace('#', '');
+  for (let k = 0; k < 8; k++) {
+    const ink = inkOn(`#${c}`); const L = lum(`#${c}`);
+    if ((ink === '#ffffff' ? 1.05 / (L + 0.05) : (L + 0.05) / (lum('#2A1606') + 0.05)) >= 4.5) return [`#${c}`, ink];
+    c = [0, 2, 4].map((i) => Math.round(parseInt(c.slice(i, i + 2), 16) * 0.9).toString(16).padStart(2, '0')).join('');
+  }
+  return [`#${c}`, '#ffffff'];
 }
 
 export const RADIUS = RADII.md;
@@ -214,7 +227,7 @@ export const useTheme = () => useContext(ThemeContext);
  */
 export const TYPE = {
   ...SCALE,
-  big: SCALE.xxl.fontSize, h1: SCALE.xl.fontSize, h2: SCALE.lg.fontSize, h3: 17, body: SCALE.md.fontSize, small: SCALE.sm.fontSize, tiny: SCALE.xs.fontSize,
+  big: SCALE.xxl.fontSize, h1: SCALE.xl.fontSize, h2: SCALE.lg.fontSize, h3: SCALE.md.fontSize, body: SCALE.md.fontSize, small: SCALE.sm.fontSize, tiny: SCALE.xs.fontSize,
 };
 
 /** True when the system "Reduce motion" setting is on; animations then jump straight to their end state. */

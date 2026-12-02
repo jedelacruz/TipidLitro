@@ -84,12 +84,12 @@ export function mediaImg(slot, { className = '', lazy = true, alt } = {}) {
  * (never under reduced motion, where a play button appears instead). Content videos get controls.
  * If the file does not exist yet, only the poster placeholder shows.
  */
-export function mediaVideo(slot, { className = '' } = {}) {
+export function mediaVideo(slot, { className = '', eager = false } = {}) {
   const m = MEDIA[slot];
   // Poster: the real poster photo if there is one, else a labeled placeholder (the fallback slot's, if set).
   const posterSrc = () => (m.poster && hasMedia(m.poster) ? mediaUrl(m.poster) : placeholderFor(m.fallback || slot));
   const box = h('div', { class: `media ${className}`, style: { aspectRatio: String(m.ratio) } });
-  const posterImg = h('img', { alt: m.decorative ? '' : m.alt, decoding: 'async', loading: 'lazy', src: posterSrc() });
+  const posterImg = h('img', { alt: m.decorative ? '' : m.alt, decoding: 'async', loading: eager ? 'eager' : 'lazy', fetchpriority: eager ? 'high' : undefined, src: posterSrc() });
   box.append(posterImg);
   const mount = () => {
     const src = findFile(m.file, VID_EXT);

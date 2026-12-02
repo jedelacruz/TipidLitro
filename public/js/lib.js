@@ -84,12 +84,27 @@ export const PRODUCT_LABELS = {
 };
 export const SHORT_PRODUCT = { RON91: 'RON91', RON95: 'RON95', RON97_100: 'RON97/100', RON97: 'RON97', RON100: 'RON100', DIESEL: 'Diesel', DIESEL_PLUS: 'Diesel+', KEROSENE: 'Kerosene', ELECTRICITY: 'kWh' };
 export const REGIONS = ['NCR', 'North Luzon', 'South Luzon', 'Visayas', 'Mindanao'];
-/** Readable ink (white or dark brown) for text on a colored pin or badge (WCAG AA). */
-export function inkOn(hex) {
+const lum = (hex) => {
   const m = String(hex).replace('#', '');
   const [r, g, b] = [0, 2, 4].map((i) => parseInt(m.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-  const L = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  return 1.05 / (L + 0.05) >= 4.5 ? '#ffffff' : '#2A1606';
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+/** Readable ink (white or dark brown) for text on a colored pin or badge: whichever contrasts more. */
+export function inkOn(hex) {
+  const L = lum(hex);
+  return 1.05 / (L + 0.05) >= (L + 0.05) / (lum('#2A1606') + 0.05) ? '#ffffff' : '#2A1606';
+}
+/** [background, ink] for a brand-colored pin: darkens the brand color slightly if needed so the label passes AA. */
+export function pinColors(hex) {
+  let c = String(hex).replace('#', '');
+  for (let k = 0; k < 8; k++) {
+    const ink = inkOn(`#${c}`);
+    const L = lum(`#${c}`);
+    const ratio = ink === '#ffffff' ? 1.05 / (L + 0.05) : (L + 0.05) / (lum('#2A1606') + 0.05);
+    if (ratio >= 4.5) return [`#${c}`, ink];
+    c = [0, 2, 4].map((i) => Math.round(parseInt(c.slice(i, i + 2), 16) * 0.9).toString(16).padStart(2, '0')).join('');
+  }
+  return [`#${c}`, '#ffffff'];
 }
 export const BRAND_COLORS = {
   Petron: '#1d4ed8', Shell: '#e5a000', Caltex: '#d32f2f', Phoenix: '#f97316', Total: '#c2185b', 'Flying V': '#7c3aed', Unioil: '#0e7490',
@@ -331,10 +346,14 @@ export function chartCaption(weekStart, weekEnd, extra = '') {
   return h('p', { class: 'chart-caption' }, `Source: DOE${weekStart ? `, week of ${fmt.week(weekStart, weekEnd)}` : ''}${extra ? `. ${extra}` : ''}`);
 }
 
-/** Wait for the deferred vendor scripts (Leaflet, Chart.js). */
-export function vendorsReady() {
+/** Wait for the deferred vendor scripts. needs: any of 'L' (Leaflet) and 'Chart' (Chart.js). */
+export function vendorsReady(needs = ['L', 'Chart']) {
+  // Chart.js (about 200 KB) loads only when a page draws a chart, so it never competes with the map.
+  if (needs.includes('Chart') && !window.Chart && !document.querySelector('script[data-vendor="chart"]')) {
+    document.head.append(h('script', { src: '/vendor/chart/chart.umd.js', dataset: { vendor: 'chart' } }));
+  }
   return new Promise((resolve) => {
-    const ok = () => window.L && window.Chart;
+    const ok = () => needs.every((n) => window[n]);
     if (ok()) return resolve();
     const t = setInterval(() => { if (ok()) { clearInterval(t); resolve(); } }, 30);
   });

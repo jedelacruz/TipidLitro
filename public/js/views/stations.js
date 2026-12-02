@@ -1,6 +1,6 @@
 // Stations: nearby fuel stations (OpenStreetMap) with DOE brand price ranges, community reports,
 // and the real cost of driving to each one (fill-up + detour fuel).
-import { PRODUCT_LABELS, api, brandColor, clear, empty, fmt, getLocation, h, icon, inkOn, loading, modal, openInMenu, state, store, toast } from '../lib.js';
+import { PRODUCT_LABELS, api, brandColor, clear, empty, fmt, getLocation, h, icon, loading, modal, openInMenu, pinColors, state, store, toast } from '../lib.js';
 import { mediaImg } from '../media.js';
 import { autocomplete, baseMap } from './planner.js';
 import { pageHeader, term } from '../ui.js';
@@ -121,8 +121,8 @@ export async function render(root) {
     S.here = L.circleMarker([S.center.lat, S.center.lng], { radius: 8, color: '#FFF6EC', weight: 3, fillColor: ink, fillOpacity: 1 }).addTo(map).bindTooltip('Search center');
     for (const s of rows) {
       const label = s.price != null ? `₱${s.price.toFixed(2)}` : s.brand.slice(0, 8);
-      const bg = brandColor(s.brand);
-      const m = L.marker([s.lat, s.lng], { title: `${s.name}, ${s.brand}`, icon: L.divIcon({ className: '', html: `<span class="station-pin ${S.selected === s.osmId ? 'on' : ''}" data-id="${String(s.osmId).replace(/[^\w-]/g, '')}" style="background:${bg};color:${inkOn(bg)}">${label.replace(/[<>&"]/g, '')}</span>`, iconSize: [0, 0] }) }).addTo(map);
+      const [bg, ink] = pinColors(brandColor(s.brand));
+      const m = L.marker([s.lat, s.lng], { title: `${s.name}, ${s.brand}`, icon: L.divIcon({ className: '', html: `<span class="station-pin ${S.selected === s.osmId ? 'on' : ''}" data-id="${String(s.osmId).replace(/[^\w-]/g, '')}" style="background:${bg};color:${ink}">${label.replace(/[<>&"]/g, '')}</span>`, iconSize: [0, 0] }) }).addTo(map);
       m.bindPopup(() => h('div', null, h('b', null, s.name), h('br'), `${s.brand} · ${fmt.num(s.distanceKm, 2)} km`, s.openingHours ? [h('br'), s.openingHours] : null));
       m.on('click', () => select(s.osmId, false));
       S.markers.set(s.osmId, m);
