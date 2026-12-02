@@ -1,6 +1,7 @@
 // Trip Planner: where → vehicle → (optional extras) → a plain-language peso answer,
 // with details (breakdown, history, elevation, weather, comparison) one tab away.
-import { PRODUCT_LABELS, alertBox, api, brandHex, clear, debounce, downloadGpx, dropdown, fmt, getLocation, h, icon, loading, makeChart, modal, on, openInMenu, setQuery, state, store, toast } from '../lib.js';
+import { PRODUCT_LABELS, alertBox, api, brandHex, chartCaption, clear, countUp, debounce, downloadGpx, dropdown, empty, fmt, getLocation, h, icon, loading, makeChart, modal, on, openInMenu, setQuery, skeleton, state, store, themeColors, toast, vehicleIcon, vehicleIconName } from '../lib.js';
+import { MASCOT_NAME, mascot, mediaVideo } from '../media.js';
 import { helpButton, startTour, tabBar, term, tip } from '../ui.js';
 
 const CATEGORY_GROUPS = [
@@ -13,7 +14,10 @@ const CATEGORY_GROUPS = [
 const TWO_WHEEL = ['motorcycle', 'tricycle'];
 const CODING_CATS = ['car', 'suv', 'mpv', 'pickup', 'van'];
 const MANILA = [14.5995, 120.9842];
-const PIN_B = '#1e293b';
+const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+// Vehicle picker categories (tiles are filtered by these).
+const VEH_CATS = [['moto', 'Motorcycle'], ['car', 'Car & SUV'], ['puv', 'Jeepney & van'], ['ev', 'Electric'], ['mine', 'My garage']];
+const catOf = (p) => (p.fuel_type === 'electric' ? 'ev' : ['motorcycle', 'tricycle'].includes(p.category) ? 'moto' : ['car', 'suv', 'mpv', 'pickup'].includes(p.category) ? 'car' : 'puv');
 
 export const PLANNER_HELP = {
   intro: 'Find out how much fuel (or electricity) a trip will cost, using this week\'s official DOE pump price for your city.',
@@ -69,13 +73,13 @@ export function baseMap(el, center = MANILA, zoom = 11) {
   setTimeout(() => map.invalidateSize(), 50);
   return map;
 }
-const pinIcon = (text, color) => window.L.divIcon({ className: '', html: `<div class="map-pin" style="background:${color}"><span>${text}</span></div>`, iconSize: [30, 30], iconAnchor: [15, 30] });
+const pinIcon = (text, color, cls = '') => window.L.divIcon({ className: '', html: `<div class="map-pin ${cls}" style="background:${color}"><span>${text}</span></div>`, iconSize: [32, 32], iconAnchor: [16, 32] });
 const shortLabel = (p) => (p?.label || 'Point').split(',')[0];
 
 const TOUR = [
   { target: '#tl-origin', title: 'Where are you starting?', text: 'Type a place (e.g. "Cubao"), tap the location button to use where you are, or simply click the map.' },
   { target: '#tl-dest', title: 'Where are you going?', text: 'Type your destination. Need to pass by somewhere? Use "Add stop".' },
-  { target: '#vehicle', title: 'Pick your vehicle', text: 'Motorcycles, cars, jeepneys and electric vehicles come with typical fuel economy. Know your own km/L? Tap "Adjust".' },
+  { target: '#tl-vehicles', title: 'Pick your vehicle', text: 'Motorcycles, cars, jeepneys and electric vehicles come with typical fuel economy. Know your own km/L? Tap "Adjust".' },
   { target: '#tl-more', title: 'Optional extras', text: 'Passengers, departure time, tolls, parking, your plate number for the coding check… Skip this if you are not sure.' },
   { target: '#tl-calc', title: 'Get your peso cost', text: 'Uses this week\'s official DOE price for your city, plus traffic, hills and weather along the route.' },
   { target: '.chat-fab', title: 'Prefer to just ask?', text: 'Type a question in English or Taglish, like "Magkano from Cubao to Tagaytay by Click?"' },
@@ -99,7 +103,10 @@ export async function render(root, params) {
   const stopsBox = h('div', { class: 'stops' });
   const placesBox = h('div', { class: 'place-chips' });
   const recentBox = h('div');
-  const vehicleSel = h('select', { id: 'vehicle', 'aria-label': 'Vehicle' });
+  const vehicleSel = h('select', { id: 'vehicle', 'aria-label': 'Vehicle', tabindex: '-1', 'aria-hidden': 'true' });
+  let vehCat = null;
+  const vehCats = h('div', { class: 'seg veh-cats', role: 'group', 'aria-label': 'Vehicle type' });
+  const vehGrid = h('div', { class: 'veh-grid', role: 'radiogroup', 'aria-label': 'Vehicle', id: 'tl-vehicles' });
   const vehSummary = h('div', { class: 'veh-summary' });
   const kmplIn = h('input', { type: 'number', min: '1', max: '150', step: '0.1', inputmode: 'decimal', id: 'kmpl', placeholder: 'e.g. 20' });
   const kmplLabel = h('label', { for: 'kmpl' }, 'Fuel economy (km/L)');
@@ -151,7 +158,7 @@ export async function render(root, params) {
     h('div', { class: 'opt-group' }, h('h4', null, 'Commuters & riders'),
       h('div', { class: 'two' }, field('Trips per week', opt.trips, 'Shows your monthly cost.'), field('Earnings per trip ₱', opt.earn, 'For riders and drivers: shows what you keep after fuel and costs.'))));
 
-  const calcBtn = h('button', { class: 'btn primary block', id: 'tl-calc', type: 'button', onClick: () => calculate() }, icon('fuel'), 'Calculate cost');
+  const calcBtn = h('button', { class: 'btn primary block big', id: 'tl-calc', type: 'button', onClick: () => calculate() }, icon('fuel'), 'Calculate cost');
   const results = h('div', { class: 'stack' });
   const rangeOut = h('div');
   const budgetIn = h('input', { type: 'number', min: '10', step: '10', placeholder: '₱ 300', inputmode: 'numeric' });
@@ -159,7 +166,7 @@ export async function render(root, params) {
 
   const form = h('div', { class: 'card' },
     h('div', { class: 'card-head' }, h('h2', { style: { margin: 0, display: 'flex', alignItems: 'center', gap: '10px' } }, 'Plan a trip', helpButton('Trip Planner', { ...PLANNER_HELP, extra: h('button', { class: 'btn small', type: 'button', style: { marginTop: '12px' }, onClick: () => { document.querySelector('.modal-back')?.remove(); runTour(); } }, 'Take the 1-minute tour') })),
-      h('span', { class: 'muted', style: { fontSize: '.8rem' } }, 'or click the map')),
+      h('span', { class: 'muted', style: { fontSize: 'var(--fs-xs)' } }, 'or tap the map')),
     stepLabel(1, 'Where?'),
     stopsBox,
     h('div', { class: 'stop-actions' },
@@ -167,7 +174,8 @@ export async function render(root, params) {
       h('button', { class: 'btn small', type: 'button', onClick: () => { S.points.reverse(); drawStops(); drawMarkers(); autoRecalc(); } }, icon('swap'), 'Swap')),
     placesBox,
     stepLabel(2, 'Vehicle'),
-    h('div', { class: 'field', style: { marginBottom: '8px' } }, vehicleSel),
+    vehCats, vehGrid,
+    h('div', { class: 'hidden' }, vehicleSel),
     vehSummary, vehDetails,
     more,
     calcBtn,
@@ -180,9 +188,11 @@ export async function render(root, params) {
       rangeOut));
 
   const welcome = h('div', { class: 'card welcome' },
-    h('h3', { style: { margin: '0 0 4px' } }, '👋 Welcome to TipidLitro'),
+    mediaVideo('heroVideo'),
+    h('div', { class: 'row', style: { flexWrap: 'nowrap', gap: '12px', marginBottom: '6px' } }, mascot('wave', { size: 52 }),
+      h('h3', { style: { margin: 0 } }, 'Welcome to TipidLitro')),
     h('p', { class: 'muted', style: { margin: 0 } }, 'See how much fuel your trip will cost, based on this week\'s official DOE pump prices.'),
-    h('ol', null, h('li', null, 'Type where you are starting from (or tap 📍)'), h('li', null, 'Type where you are going'), h('li', null, 'Pick your vehicle and press ', h('b', null, 'Calculate cost'))),
+    h('ol', null, h('li', null, 'Type where you are starting from, or tap ', icon('locate'), ' to use your location'), h('li', null, 'Type where you are going'), h('li', null, 'Pick your vehicle and press ', h('b', null, 'Calculate cost'))),
     h('div', { class: 'row' },
       h('button', { class: 'btn small primary', type: 'button', onClick: () => { dismissWelcome(); runTour(); } }, 'Show me around'),
       h('button', { class: 'btn small', type: 'button', onClick: dismissWelcome }, 'Got it')));
@@ -190,10 +200,63 @@ export async function render(root, params) {
 
   const mapEl = h('div', { id: 'map' });
   const mapWrap = h('section', { class: 'map-wrap' }, mapEl, h('div', { class: 'map-hint' }, 'Tip: drag the A/B pins to fine-tune'));
-  const panel = h('section', { class: 'panel' }, form, results, rangeCard);
-  if (!store.get('welcomed') && !(params.o && params.d)) panel.prepend(welcome);
+  const sheetHandle = h('button', { class: 'sheet-handle', type: 'button', 'aria-label': 'Show more of the trip panel', 'aria-expanded': 'false' });
+  const panel = h('section', { class: 'panel', 'aria-label': 'Trip planner' }, sheetHandle, form, results, rangeCard);
+  const firstVisit = !store.get('welcomed') && !(params.o && params.d);
+  if (firstVisit) form.before(welcome);
+  else if (!(params.o && params.d)) results.append(h('div', { class: 'card flat' }, empty('planner-hero', 'Your trip cost shows up here', 'Set where you\'re going and pick a vehicle. You get the peso total first, with every assumption shown.')));
   root.append(h('div', { class: 'planner' }, panel, mapWrap));
-  function runTour() { store.set('welcomed', true); welcome.remove(); startTour(TOUR, 'tourDone'); }
+  function runTour() { store.set('welcomed', true); welcome.remove(); if (phoneMq.matches) setSheet('full'); setTimeout(() => startTour(TOUR, 'tourDone'), phoneMq.matches ? 280 : 0); }
+
+  // ---------------------------------------------------------- phone: full-height map + bottom sheet
+  const phoneMq = matchMedia('(max-width: 899px)');
+  let sheet = 'half';
+  let dragStart = null; let dragMoved = false;
+  function measureChrome() {
+    const top = (document.querySelector('.topbar')?.offsetHeight || 0) + (document.querySelector('.ticker')?.offsetHeight || 0);
+    const bn = document.querySelector('.bottomnav');
+    const bottom = bn && getComputedStyle(bn).display !== 'none' ? bn.offsetHeight : 0;
+    document.documentElement.style.setProperty('--chrome-top', `${top}px`);
+    document.documentElement.style.setProperty('--chrome-bottom', `${bottom}px`);
+  }
+  const snapY = (st) => { const H = panel.clientHeight; return st === 'full' ? 0 : st === 'half' ? Math.round(H * 0.42) : Math.max(0, H - 172); };
+  function setSheet(st) {
+    sheet = st;
+    document.body.classList.toggle('sheet-full', st === 'full' && phoneMq.matches);
+    panel.style.setProperty('--sheet-y', `${snapY(st)}px`);
+    sheetHandle.setAttribute('aria-expanded', String(st === 'full'));
+    sheetHandle.setAttribute('aria-label', st === 'full' ? 'Show more of the map' : 'Show more of the trip panel');
+    if (st !== 'full') panel.scrollTop = 0;
+  }
+  sheetHandle.addEventListener('click', () => { if (!dragMoved) setSheet(sheet === 'peek' ? 'half' : sheet === 'half' ? 'full' : 'peek'); });
+  sheetHandle.addEventListener('pointerdown', (e) => {
+    if (!phoneMq.matches) return;
+    dragStart = { y: e.clientY, base: snapY(sheet), t: performance.now() }; dragMoved = false;
+    sheetHandle.setPointerCapture(e.pointerId); panel.classList.add('dragging');
+  });
+  sheetHandle.addEventListener('pointermove', (e) => {
+    if (!dragStart) return;
+    const dy = e.clientY - dragStart.y;
+    if (Math.abs(dy) > 4) dragMoved = true;
+    panel.style.setProperty('--sheet-y', `${Math.min(snapY('peek'), Math.max(0, dragStart.base + dy))}px`);
+  });
+  const endDrag = (e) => {
+    if (!dragStart) return;
+    panel.classList.remove('dragging');
+    const dy = e.clientY - dragStart.y; const v = dy / Math.max(1, performance.now() - dragStart.t); const y = dragStart.base + dy;
+    dragStart = null;
+    if (!dragMoved) return;
+    if (v > 0.5) setSheet(sheet === 'full' ? 'half' : 'peek');
+    else if (v < -0.5) setSheet(sheet === 'peek' ? 'half' : 'full');
+    else setSheet(['full', 'half', 'peek'].reduce((a, b) => (Math.abs(snapY(b) - y) < Math.abs(snapY(a) - y) ? b : a)));
+    setTimeout(() => { dragMoved = false; });
+  };
+  sheetHandle.addEventListener('pointerup', endDrag);
+  sheetHandle.addEventListener('pointercancel', endDrag);
+  panel.addEventListener('focusin', (e) => { if (phoneMq.matches && sheet === 'peek' && e.target !== sheetHandle) setSheet('half'); });
+  const onResize = () => { measureChrome(); if (phoneMq.matches) setSheet(sheet); map.invalidateSize(); };
+  window.addEventListener('resize', onResize);
+  requestAnimationFrame(onResize);
 
   // ---------------------------------------------------------- map
   const map = baseMap(mapEl);
@@ -205,7 +268,7 @@ export async function render(root, params) {
     S.points.forEach((p, i) => {
       if (!p) return;
       const last = i === S.points.length - 1;
-      const m = L.marker([p.lat, p.lng], { draggable: true, icon: pinIcon(i === 0 ? 'A' : last ? 'B' : String(i), i === 0 ? brandHex() : last ? PIN_B : '#64748b'), title: p.label || '' }).addTo(map);
+      const m = L.marker([p.lat, p.lng], { draggable: true, icon: pinIcon(i === 0 ? 'A' : last ? 'B' : String(i), i === 0 ? brandHex() : last ? cssVar('--text') : cssVar('--muted'), i === 0 ? 'a' : ''), title: p.label || '' }).addTo(map);
       m.on('dragend', () => { const ll = m.getLatLng(); setPoint(i, { lat: ll.lat, lng: ll.lng, label: null }, true); });
       S.markers.push(m);
     });
@@ -250,8 +313,8 @@ export async function render(root, params) {
     const places = store.get('places', []);
     for (const pl of places) {
       placesBox.append(h('span', { class: 'chip', style: { cursor: 'pointer' }, title: pl.label, onClick: () => setPoint(firstEmpty(), { lat: pl.lat, lng: pl.lng, label: pl.label }) },
-        '★ ', pl.name,
-        h('button', { type: 'button', 'aria-label': `Remove ${pl.name}`, style: { border: 0, background: 'none', cursor: 'pointer', color: 'var(--faint)', padding: '0 0 0 4px' }, onClick: (e) => { e.stopPropagation(); store.set('places', places.filter((x) => x !== pl)); drawPlaces(); } }, '×')));
+        icon('star'), pl.name,
+        h('button', { type: 'button', 'aria-label': `Remove ${pl.name}`, style: { border: 0, background: 'none', cursor: 'pointer', color: 'var(--muted)', padding: '0 2px 0 6px', minHeight: '28px', font: 'inherit' }, onClick: (e) => { e.stopPropagation(); store.set('places', places.filter((x) => x !== pl)); drawPlaces(); } }, '×')));
     }
   }
   async function savePlace(p) {
@@ -291,8 +354,49 @@ export async function render(root, params) {
     vehicleSel.append(h('option', { value: 'custom' }, 'Other — I know my km/L'));
     if (![...vehicleSel.options].some((o) => o.value === S.vehicleKey)) S.vehicleKey = myVehicles[0] ? `uv:${myVehicles[0].id}` : 'preset:honda-click-125';
     vehicleSel.value = S.vehicleKey;
+    const [kind, id] = S.vehicleKey.split(':');
+    if (kind === 'uv') vehCat = 'mine';
+    else if (kind === 'preset') vehCat = catOf(state.presets.find((x) => x.slug === id) || {});
+    else vehCat = vehCat || 'moto';
+    if (vehCat === 'mine' && !myVehicles.length) vehCat = 'moto';
+    drawVehCats(); drawVehGrid();
     onVehicle(false);
   }
+  function drawVehCats() {
+    clear(vehCats);
+    for (const [k, label] of VEH_CATS) {
+      if (k === 'mine' && !myVehicles.length) continue;
+      vehCats.append(h('button', { type: 'button', 'aria-pressed': String(k === vehCat), class: k === vehCat ? 'on' : '', onClick: () => { vehCat = k; drawVehCats(); drawVehGrid(); } }, label));
+    }
+  }
+  function vehItems() {
+    if (vehCat === 'mine') return myVehicles.map((v) => ({ key: `uv:${v.id}`, name: v.name, eco: `${v.kmpl} km/${v.fuel_type === 'electric' ? 'kWh' : 'L'}`, icon: vehicleIconName({ category: v.category, fuel: v.fuel_type }) }));
+    return state.presets.filter((p) => catOf(p) === vehCat).map((p) => ({ key: `preset:${p.slug}`, name: p.name, eco: `${fmt.num((p.kmpl_city + p.kmpl_highway) / 2, 0)} km/${p.fuel_type === 'electric' ? 'kWh' : 'L'}`, icon: vehicleIconName({ slug: p.slug, category: p.category, fuel: p.fuel_type }) }));
+  }
+  function drawVehGrid() {
+    const items = [...vehItems(), { key: 'custom', name: 'Other: I know my km/L', eco: 'Enter your own', icon: 'custom' }];
+    const hasSel = items.some((it) => it.key === S.vehicleKey);
+    clear(vehGrid).append(...items.map((it, idx) => {
+      const on = it.key === S.vehicleKey;
+      return h('button', { type: 'button', role: 'radio', class: 'veh-tile', 'aria-checked': String(on), tabindex: on || (!hasSel && idx === 0) ? '0' : '-1', dataset: { key: it.key }, onClick: () => pickVehicle(it.key) },
+        vehicleIcon(it.icon), h('span', { class: 'vn' }, it.name), h('span', { class: 've' }, it.eco));
+    }));
+  }
+  function pickVehicle(key, focus = true) {
+    vehicleSel.value = key;
+    onVehicle();
+    drawVehGrid();
+    if (focus) vehGrid.querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus();
+  }
+  vehGrid.addEventListener('keydown', (e) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    const btns = [...vehGrid.querySelectorAll('.veh-tile')];
+    const i = btns.indexOf(document.activeElement);
+    if (i < 0) return;
+    e.preventDefault();
+    pickVehicle(btns[(i + step + btns.length) % btns.length].dataset.key);
+  });
   function currentVehicle() {
     const [kind, id] = S.vehicleKey.split(':');
     if (kind === 'uv') { const v = myVehicles.find((x) => String(x.id) === id); return v ? { category: v.category, fuel: v.fuel_type, product: v.product, kmpl: v.kmpl, plate: v.plate_digit } : null; }
@@ -383,7 +487,7 @@ export async function render(root, params) {
     if (!S.points[0] || !S.points[S.points.length - 1]) { toast('Set a starting point and a destination first.', 'error'); document.querySelector(!S.points[0] ? '#tl-origin input' : '#tl-dest input')?.focus(); return; }
     if (S.vehicleKey === 'custom' && !(Number(kmplIn.value) > 0)) { toast('Enter your km/L.', 'error'); kmplIn.focus(); return; }
     busy = true; calcBtn.disabled = true;
-    if (!S.result) clear(results).append(h('div', { class: 'card' }, loading('Finding routes and checking prices, hills and weather…')));
+    if (!S.result) clear(results).append(skeletonResult());
     else results.style.opacity = '0.55';
     try {
       const body = {
@@ -404,8 +508,9 @@ export async function render(root, params) {
       drawRoutes(prevSelected == null);
       rememberTrip();
       welcome.remove();
+      if (phoneMq.matches && prevSelected == null) { setSheet('full'); setTimeout(() => panel.scrollTo({ top: results.offsetTop - 40, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 260); }
     } catch (e) {
-      clear(results).append(h('div', { class: 'card' }, alertBox('danger', e.message)));
+      clear(results).append(h('div', { class: 'card' }, empty('error', 'We couldn\'t work out this trip', `${e.message} Check both places and try again.`, h('button', { class: 'btn primary', type: 'button', onClick: () => calculate() }, icon('refresh'), 'Try again'))));
       S.result = null;
     } finally { busy = false; calcBtn.disabled = false; results.style.opacity = ''; }
   }
@@ -420,7 +525,7 @@ export async function render(root, params) {
     for (const i of order) {
       const r = S.result.routes[i];
       const sel = i === S.selected;
-      const line = L.polyline(r.geometry.map(([lng, lat]) => [lat, lng]), { color: sel ? brandHex() : '#8b8580', weight: sel ? 6 : 4, opacity: sel ? 0.95 : 0.6, dashArray: sel ? null : '6 8' }).addTo(map);
+      const line = L.polyline(r.geometry.map(([lng, lat]) => [lat, lng]), { color: sel ? brandHex() : themeColors().faint, weight: sel ? 6 : 4, opacity: sel ? 0.95 : 0.65, dashArray: sel ? null : '6 8' }).addTo(map);
       line.bindTooltip(`${fmt.peso(r.totalCost)} · ${r.oneWayKm} km · ${fmt.dur(r.durationMin)}`, { sticky: true });
       line.on('click', (e) => { L.DomEvent.stopPropagation(e); S.selected = i; drawResults(); drawRoutes(false); });
       S.routeLayers.push(line);
@@ -442,10 +547,70 @@ export async function render(root, params) {
   }
 
   // ---------------------------------------------------------- results
+  function skeletonResult() {
+    return h('div', { class: 'card skel-card', role: 'status', 'aria-label': `${MASCOT_NAME} is working out your trip cost` },
+      h('div', { class: 'pump' }, h('div', { class: 'row', style: { flexWrap: 'nowrap', gap: '14px' } }, mascot('thinking', { size: 56 }),
+        h('div', { style: { flex: 1, minWidth: 0 } }, h('p', { class: 'route-label' }, 'Finding routes and checking prices, hills and weather…'), skeleton('72%', 38)))),
+      h('div', { class: 'tiles four' }, [0, 1, 2, 3].map(() => h('div', { class: 'tile' }, skeleton('55%', 10), h('div', { style: { height: '8px' } }), skeleton('80%', 18)))),
+      skeleton('100%', 14), skeleton('82%', 14));
+  }
+
+  let lastTotal = 0;
   function drawResults() {
     S.charts.forEach((c) => c.destroy()); S.charts = [];
     const R = S.result; const r = R.routes[S.selected]; const u = R.unit; const p = R.price;
+    const firstReveal = !results.querySelector('.result-card');
     clear(results);
+
+    // Plain-language answer
+    const from = shortLabel(R.points[0]); const to = shortLabel(R.points[R.points.length - 1]);
+    const amount = `${fmt.num(r.liters, r.liters < 10 ? 2 : 1)} ${u === 'kWh' ? 'kWh of electricity' : `L of ${PRODUCT_LABELS[R.product]}`}`;
+    const sentence = [`Your ${R.vehicle.name} from ${from} to ${to}${R.roundTrip ? ' and back' : ''} (${r.distanceKm} km, about ${fmt.dur(r.durationMin)}) will use about ${amount}, roughly `, h('b', null, fmt.peso(r.cost)), '.'];
+    if (R.extras.total) sentence.push(` With ${[R.extras.toll && 'toll', R.extras.parking && 'parking', R.extras.other && 'other costs'].filter(Boolean).join(' and ')}, the total is `, h('b', null, fmt.peso(r.totalCost)), '.');
+    if (R.splitWays > 1) sentence.push(` That's `, h('b', null, fmt.peso(r.perPerson)), ` each for ${R.splitWays} people.`);
+    const priceNote = p.electricity || p.custom
+      ? [`${fmt.peso(p.price)}/${u} · ${p.basis}`]
+      : [`${fmt.peso(p.price)}/${u} · `, p.area && p.area !== 'ALL' ? `${p.area} ` : `${p.region} `, term('common', 'common price'), ` · DOE week of ${fmt.week(p.weekStart, p.weekEnd)}${p.historical ? ' (past week)' : ''}${p.estimate ? ' (estimate)' : ''}`];
+    const tile = (k, v, sub) => h('div', { class: 'tile' }, h('div', { class: 'k' }, k), h('div', { class: 'v' }, v), sub ? h('div', { class: 's' }, sub) : null);
+    const tripName = `${from} to ${to}`;
+    const moreActions = dropdown(h('button', { class: 'btn small', type: 'button', 'aria-haspopup': 'menu' }, 'More', icon('chev')), (menu, close) => {
+      menu.append(
+        h('button', { type: 'button', onClick: async () => { close(); try { await navigator.clipboard.writeText(summaryText()); toast('Summary copied. Paste it in your group chat.'); } catch { toast('Could not copy', 'error'); } } }, icon('copy'), 'Copy summary for group chat'),
+        h('button', { type: 'button', onClick: () => { close(); compareDialog(); } }, icon('car'), 'Compare other vehicles'),
+        h('button', { type: 'button', onClick: () => { close(); downloadGpx(tripName, R.points, r.geometry); } }, icon('download'), 'Download GPX'),
+        h('button', { type: 'button', onClick: () => { close(); window.print(); } }, icon('print'), 'Print'));
+    }, { align: 'right' });
+
+    // The pump window: the peso total is the hero. It counts up when it first appears.
+    const amt = h('span', { 'aria-hidden': 'true' });
+    const what = R.extras.total ? 'total trip cost' : `${u === 'kWh' ? 'electricity' : 'fuel'} cost${R.roundTrip ? ', round trip' : ''}`;
+    const card = h('div', { class: `card result-card ${firstReveal ? 'reveal' : ''}` },
+      h('div', { class: 'pump' },
+        h('p', { class: 'route-label' }, `${R.points[0].label || 'Start'} to ${R.points[R.points.length - 1].label || 'Destination'}`),
+        h('span', { class: 'big' }, h('span', { class: 'peso', 'aria-hidden': 'true' }, '₱'), amt, h('span', { class: 'sr-only' }, `${fmt.peso(r.totalCost)} ${what}`)),
+        h('span', { class: 'what' }, what)),
+      h('div', { class: 'tiles four' },
+        tile(u === 'kWh' ? 'Energy' : 'Fuel', `${fmt.num(r.liters, 2)} ${u}`),
+        tile('Distance', `${r.distanceKm} km`),
+        tile('Time', fmt.dur(r.durationMin), `${R.conditions.traffic} traffic`),
+        R.splitWays > 1 ? tile('Each person', fmt.peso(r.perPerson)) : r.monthly ? tile('Per month', fmt.peso(r.monthly, 0), `${R.tripsPerWeek} trips/week`) : tile('CO₂', `${fmt.num(r.co2Kg)} kg`)),
+      h('p', { class: 'plain' }, sentence),
+      h('p', { class: 'muted', style: { fontSize: 'var(--fs-xs)', lineHeight: 'var(--lh-xs)', margin: '6px 0 0' } }, 'Price: ', priceNote),
+      R.extras.total ? h('div', { style: { margin: '12px 0 0' } },
+        h('div', { class: 'cost-total' }, h('span', null, u === 'kWh' ? 'Electricity' : 'Fuel'), h('span', { class: 'num' }, fmt.peso(r.cost))),
+        R.extras.toll ? h('div', { class: 'cost-total' }, h('span', null, `Toll${R.roundTrip ? ' (both ways)' : ''}`), h('span', { class: 'num' }, fmt.peso(R.extras.toll))) : null,
+        R.extras.parking ? h('div', { class: 'cost-total' }, h('span', null, 'Parking'), h('span', { class: 'num' }, fmt.peso(R.extras.parking))) : null,
+        R.extras.other ? h('div', { class: 'cost-total' }, h('span', null, 'Other'), h('span', { class: 'num' }, fmt.peso(R.extras.other))) : null,
+        h('div', { class: 'cost-total sum' }, h('span', null, 'Total'), h('span', { class: 'num' }, fmt.peso(r.totalCost)))) : null,
+      r.net != null ? h('div', { style: { marginTop: '12px' } }, alertBox(r.net >= 0 ? 'ok' : 'warn', `You keep ${fmt.peso(r.net)} of the ₱${R.earningsPerTrip} earnings (fuel and costs take ${r.fuelShare}%).`)) : null,
+      h('div', { class: 'row no-print', style: { gap: '6px', marginTop: '14px' } },
+        openInMenu(R.points, { twoWheeler: R.vehicle.twoWheel && !R.vehicle.electric, gpx: () => downloadGpx(tripName, R.points, r.geometry) }),
+        h('button', { class: 'btn small', type: 'button', onClick: share }, icon('share'), 'Share'),
+        h('button', { class: 'btn small', type: 'button', onClick: save }, icon('save'), 'Save'),
+        moreActions));
+    results.append(card);
+    countUp(amt, r.totalCost, (n) => fmt.num(n, 2), { from: firstReveal ? 0 : lastTotal });
+    lastTotal = r.totalCost;
 
     // Warnings: the most important two, the rest behind "show more".
     if (R.warnings.length) {
@@ -453,58 +618,24 @@ export async function render(root, params) {
       const ws = [...R.warnings].sort((a, b) => order[a.level] - order[b.level]);
       const shown = S.showAllWarnings ? ws : ws.slice(0, 2);
       results.append(h('div', { class: 'stack', style: { gap: '8px' } }, shown.map((w) => alertBox(w.level, w.text)),
-        ws.length > 2 ? h('button', { class: 'link-btn', type: 'button', style: { alignSelf: 'flex-start', fontSize: '.85rem' }, onClick: () => { S.showAllWarnings = !S.showAllWarnings; drawResults(); } }, S.showAllWarnings ? 'Show fewer notes' : `Show ${ws.length - 2} more note${ws.length - 2 > 1 ? 's' : ''}`) : null));
+        ws.length > 2 ? h('button', { class: 'link-btn', type: 'button', style: { alignSelf: 'flex-start', fontSize: 'var(--fs-sm)' }, onClick: () => { S.showAllWarnings = !S.showAllWarnings; drawResults(); } }, S.showAllWarnings ? 'Show fewer notes' : `Show ${ws.length - 2} more note${ws.length - 2 > 1 ? 's' : ''}`) : null));
     }
 
+    // Route alternatives: same columns (cost, distance and time, difference) so they compare at a glance.
     if (R.routes.length > 1) {
-      results.append(h('div', null, h('div', { class: 'section-title' }, `${R.routes.length} routes found — tap to compare`),
-        h('div', { class: 'route-opts' }, R.routes.map((x, i) => h('button', {
-          type: 'button', class: `route-opt ${i === S.selected ? 'on' : ''}`, onClick: () => { S.selected = i; drawResults(); drawRoutes(false); },
-        }, h('div', { class: 'chips' }, x.tags.map((t) => h('span', { class: `badge ${t === 'recommended' ? 'brand' : t === 'fastest' ? 'blue' : 'green'}` }, t)), x.motorwayIssue ? h('span', { class: 'badge red' }, 'expressway') : null),
-          h('div', { class: 'cost' }, fmt.peso(x.totalCost)), h('div', { class: 'meta' }, `${x.distanceKm} km · ${fmt.dur(x.durationMin)}`))))));
+      const rec = R.routes[R.recommendedIndex] || R.routes[0];
+      results.append(h('div', null, h('div', { class: 'section-title' }, `${R.routes.length} routes found. Tap one to compare.`),
+        h('div', { class: 'route-opts', role: 'radiogroup', 'aria-label': 'Route' }, R.routes.map((x, i) => {
+          const d = Math.round((x.totalCost - rec.totalCost) * 100) / 100;
+          const isRec = x === rec;
+          return h('button', {
+            type: 'button', role: 'radio', 'aria-checked': String(i === S.selected), class: `route-opt ${i === S.selected ? 'on' : ''}`, onClick: () => { S.selected = i; drawResults(); drawRoutes(false); },
+          }, h('div', { class: 'chips' }, x.tags.map((t) => h('span', { class: `badge ${t === 'recommended' ? 'brand' : t === 'cheapest' ? 'green' : 'gray'}` }, t)), x.motorwayIssue ? h('span', { class: 'badge red' }, 'expressway') : null),
+            h('div', { class: 'cost' }, fmt.peso(x.totalCost)),
+            h('div', { class: 'meta' }, `${x.distanceKm} km · ${fmt.dur(x.durationMin)}`),
+            isRec ? null : h('div', { class: `delta ${d < 0 ? 'down' : d > 0 ? 'up' : 'muted'}` }, d === 0 ? 'Same cost' : `${d < 0 ? '▼' : '▲'} ${fmt.peso(Math.abs(d))} vs recommended`));
+        }))));
     }
-
-    // Plain-language answer
-    const from = shortLabel(R.points[0]); const to = shortLabel(R.points[R.points.length - 1]);
-    const amount = `${fmt.num(r.liters, r.liters < 10 ? 2 : 1)} ${u === 'kWh' ? 'kWh of electricity' : `L of ${PRODUCT_LABELS[R.product]}`}`;
-    const sentence = [`Your ${R.vehicle.name} from ${from} to ${to}${R.roundTrip ? ' and back' : ''} (${r.distanceKm} km, about ${fmt.dur(r.durationMin)}) will use about ${amount} — roughly `, h('b', null, fmt.peso(r.cost)), '.'];
-    if (R.extras.total) sentence.push(` With ${[R.extras.toll && 'toll', R.extras.parking && 'parking', R.extras.other && 'other costs'].filter(Boolean).join(' and ')}, the total is `, h('b', null, fmt.peso(r.totalCost)), '.');
-    if (R.splitWays > 1) sentence.push(` That's `, h('b', null, fmt.peso(r.perPerson)), ` each for ${R.splitWays} people.`);
-    const priceNote = p.electricity || p.custom
-      ? [`${fmt.peso(p.price)}/${u} · ${p.basis}`]
-      : [`${fmt.peso(p.price)}/${u} · `, p.area && p.area !== 'ALL' ? `${p.area} ` : `${p.region} `, term('common', 'common price'), ` · DOE week of ${fmt.week(p.weekStart, p.weekEnd)}${p.historical ? ' (past week)' : ''}${p.estimate ? ' (estimate)' : ''}`];
-    const stat = (k, v, s) => h('div', { class: 'stat' }, h('div', { class: 'k' }, k), h('div', { class: 'v' }, v), s ? h('div', { class: 's' }, s) : null);
-    const tripName = `${from} to ${to}`;
-    const moreActions = dropdown(h('button', { class: 'btn small', type: 'button' }, 'More ▾'), (menu, close) => {
-      menu.append(
-        h('button', { type: 'button', onClick: async () => { close(); try { await navigator.clipboard.writeText(summaryText()); toast('Summary copied — paste it in your group chat'); } catch { toast('Could not copy', 'error'); } } }, icon('copy'), 'Copy summary for group chat'),
-        h('button', { type: 'button', onClick: () => { close(); compareDialog(); } }, icon('car'), 'Compare other vehicles'),
-        h('button', { type: 'button', onClick: () => { close(); downloadGpx(tripName, R.points, r.geometry); } }, icon('download'), 'Download GPX'),
-        h('button', { type: 'button', onClick: () => { close(); window.print(); } }, icon('print'), 'Print'));
-    }, { align: 'right' });
-
-    results.append(h('div', { class: 'card' },
-      h('div', { class: 'section-title' }, `${R.points[0].label || 'Start'} → ${R.points[R.points.length - 1].label || 'Destination'}`),
-      h('div', { class: 'hero-cost' }, h('span', { class: 'big' }, fmt.peso(r.totalCost)), h('span', { class: 'muted' }, R.extras.total ? 'total trip cost' : `${u === 'kWh' ? 'electricity' : 'fuel'} cost${R.roundTrip ? ', round trip' : ''}`)),
-      h('p', { class: 'plain' }, sentence),
-      h('p', { class: 'muted', style: { fontSize: '.82rem', margin: '4px 0 0' } }, 'Price: ', priceNote),
-      h('div', { class: 'mini-stats' },
-        stat(u === 'kWh' ? 'Energy' : 'Fuel', `${fmt.num(r.liters, 2)} ${u}`),
-        stat('Distance', `${r.distanceKm} km`),
-        stat('Time', fmt.dur(r.durationMin), `${R.conditions.traffic} traffic`),
-        R.splitWays > 1 ? stat('Each person', fmt.peso(r.perPerson)) : r.monthly ? stat('Per month', fmt.peso(r.monthly, 0), `${R.tripsPerWeek} trips/week`) : stat('CO₂', `${fmt.num(r.co2Kg)} kg`)),
-      R.extras.total ? h('div', { style: { margin: '0 0 12px' } },
-        h('div', { class: 'cost-total' }, h('span', null, u === 'kWh' ? 'Electricity' : 'Fuel'), h('span', { class: 'num' }, fmt.peso(r.cost))),
-        R.extras.toll ? h('div', { class: 'cost-total' }, h('span', null, `Toll${R.roundTrip ? ' (both ways)' : ''}`), h('span', { class: 'num' }, fmt.peso(R.extras.toll))) : null,
-        R.extras.parking ? h('div', { class: 'cost-total' }, h('span', null, 'Parking'), h('span', { class: 'num' }, fmt.peso(R.extras.parking))) : null,
-        R.extras.other ? h('div', { class: 'cost-total' }, h('span', null, 'Other'), h('span', { class: 'num' }, fmt.peso(R.extras.other))) : null,
-        h('div', { class: 'cost-total sum' }, h('span', null, 'Total'), h('span', { class: 'num' }, fmt.peso(r.totalCost)))) : null,
-      r.net != null ? alertBox(r.net >= 0 ? 'ok' : 'warn', `You keep ${fmt.peso(r.net)} of the ₱${R.earningsPerTrip} earnings (fuel and costs take ${r.fuelShare}%).`) : null,
-      h('div', { class: 'row no-print', style: { gap: '6px', marginTop: '12px' } },
-        openInMenu(R.points, { twoWheeler: R.vehicle.twoWheel && !R.vehicle.electric, gpx: () => downloadGpx(tripName, R.points, r.geometry) }),
-        h('button', { class: 'btn small', type: 'button', onClick: share }, icon('share'), 'Share'),
-        h('button', { class: 'btn small', type: 'button', onClick: save }, icon('save'), 'Save'),
-        moreActions)));
 
     // Details, one tab at a time
     const tabs = [['why', 'Why this cost'], ...(R.costHistory?.length > 2 ? [['history', 'Over the years']] : []), ['elev', 'Hills'], ['weather', 'Weather'], ['compare', 'Compare vehicles']];
@@ -556,7 +687,7 @@ export async function render(root, params) {
       } else {
         box.append(h('div', { class: 'table-wrap' }, h('table', { class: 'data' },
           h('thead', null, h('tr', null, h('th', null, 'Vehicle'), h('th', null, 'Energy'), h('th', null, 'Cost'), h('th', null, 'CO₂'))),
-          h('tbody', null, R.comparison.map((c, i) => h('tr', null, h('td', null, i === 0 ? '🏆 ' : '', c.name), h('td', null, `${fmt.num(c.liters, 2)} ${c.unit}`), h('td', null, fmt.peso(c.cost)), h('td', null, `${fmt.num(c.co2Kg)} kg`)))))),
+          h('tbody', null, R.comparison.map((c, i) => h('tr', null, h('td', null, c.name, i === 0 ? h('span', { class: 'badge green', style: { marginLeft: '8px' } }, 'cheapest') : null), h('td', null, `${fmt.num(c.liters, 2)} ${c.unit}`), h('td', null, fmt.peso(c.cost)), h('td', null, `${fmt.num(c.co2Kg)} kg`)))))),
           h('div', { class: 'row between', style: { marginTop: '8px' } }, h('p', { class: 'faint', style: { fontSize: '.78rem', margin: 0 } }, 'Fuel/electricity only, same route and conditions.'), h('button', { class: 'btn small', type: 'button', onClick: compareDialog }, 'Change vehicles')));
       }
     }
@@ -593,7 +724,7 @@ export async function render(root, params) {
     setTimeout(draw);
     return h('div', null, h('div', { class: 'row between', style: { marginBottom: '6px' } }, h('span', { class: 'muted', style: { fontSize: '.86rem' } }, 'What this exact trip would have cost each week:'), chips),
       body, h('div', { class: 'chart-box tall' }, canvas),
-      h('p', { class: 'faint', style: { fontSize: '.78rem', margin: '6px 0 0' } }, `${fmt.num(r.liters, 2)} L × each week's DOE ${R.costHistoryBasis || `${R.price.region} common price`} · ${all.length} weeks since ${fmt.date(all[0].week)}. Toll and parking not included.`));
+      chartCaption(all[all.length - 1].week, null, `${fmt.num(r.liters, 2)} L × each week's ${R.costHistoryBasis || `${R.price.region} common price`}, ${all.length} weeks since ${fmt.date(all[0].week)}. Toll and parking not included`));
   }
 
   async function share() {
@@ -611,7 +742,7 @@ export async function render(root, params) {
     const name = await modal('Save trip', h('div', { class: 'field' }, h('label', null, 'Name'), nameIn), [{ label: 'Cancel', value: null }, { label: 'Save', primary: true, onClick: () => nameIn.value }]);
     if (!name) return;
     await api('/me/trips', { method: 'POST', body: { name, originLabel: R.points[0].label, destinationLabel: R.points[R.points.length - 1].label, distanceKm: r.distanceKm, cost: r.totalCost, params: shareParams() } });
-    toast('Trip saved to My Garage');
+    toast('Trip saved to My Garage', 'info', 3200, { mascot: 'celebrate' });
   }
 
   async function compareDialog() {
@@ -679,5 +810,5 @@ export async function render(root, params) {
   }
   if (params.tour) setTimeout(runTour, 600);
 
-  return () => { offAuth(); map.remove(); S.charts.forEach((c) => c.destroy()); };
+  return () => { offAuth(); document.body.classList.remove('sheet-full'); window.removeEventListener('resize', onResize); map.remove(); S.charts.forEach((c) => c.destroy()); };
 }
