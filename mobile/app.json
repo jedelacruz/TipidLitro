@@ -20,7 +20,7 @@
       "package": "ph.tipidlitro.app",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#ea580c"
+        "backgroundColor": "#F26A1B"
       },
       "permissions": [
         "ACCESS_COARSE_LOCATION",
@@ -53,12 +53,15 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#ea580c",
+          "backgroundColor": "#F26A1B",
           "image": "./assets/splash-icon.png",
           "imageWidth": 200,
           "resizeMode": "contain"
         }
-      ]
+      ],
+      "expo-video",
+      "expo-sharing",
+      "expo-status-bar"
     ],
     "scheme": "tipidlitro",
     "description": "Trip fuel cost planner for the Philippines using official DOE pump prices.",

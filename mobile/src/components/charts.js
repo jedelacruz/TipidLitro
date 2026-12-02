@@ -38,7 +38,7 @@ function Tooltip({ x, width, title, lines }) {
   const left = Math.min(Math.max(0, x - 80), Math.max(0, width - 160));
   return (
     <View pointerEvents="none" style={{ position: 'absolute', top: 0, left, width: 160, backgroundColor: t.text, borderRadius: 8, padding: 8, opacity: 0.95 }}>
-      <Text style={{ color: t.bg, fontWeight: '700', fontSize: 11 }}>{title}</Text>
+      <Text style={{ color: t.bg, fontFamily: 'OnestTL-SemiBold', fontSize: 11 }}>{title}</Text>
       {lines.map((l) => <Text key={l.label} style={{ color: t.bg, fontSize: 11 }}>{l.label}: {l.value}</Text>)}
     </View>
   );
