@@ -3,8 +3,9 @@
 // placeholders for photos, videos and the mascot. Run `node scripts/make-art.mjs`, then
 // `npm run tokens` (which copies the SVGs into the mobile app).
 //
-// Illustration style: soft rounded shapes, orange / peach / cream fills, 2.5px warm-brown line,
-// one soft shade, an oval ground shadow. Colors are CSS variables with fallbacks so the same
+// Illustration style (v2): rounded shapes, orange / white / neutral fills, a 2px near-black line,
+// one soft shade, an oval ground shadow. Moving parts carry class names (wheel(s), road-dashes,
+// fuel-level, drop, price-tag, sparkle) that public/css/app.css animates. Colors are CSS variables with fallbacks so the same
 // file restyles itself in dark mode when inlined (see .i-* classes).
 // You can replace any file by hand; this script only overwrites files it lists.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -17,13 +18,13 @@ const VEH = join(ILL, 'vehicles');
 const PH = join(ROOT, 'public/media/placeholders');
 for (const d of [ILL, VEH, PH, join(ROOT, 'public/media/photos'), join(ROOT, 'public/media/videos'), join(ROOT, 'public/media/mascot')]) mkdirSync(d, { recursive: true });
 
-const STYLE = '<style>.i-l{stroke:var(--ill-line,#5A3A26);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}.i-o{fill:var(--ill-fill,#F26A1B)}.i-p{fill:var(--ill-soft,#FDDCC4)}.i-c{fill:var(--ill-cream,#FFF6EC)}.i-s{fill:var(--ill-shade,#F3B48B)}.i-g{fill:var(--ill-ground,#D9C7B2)}.i-w{fill:var(--ill-line,#5A3A26)}.i-n{fill:none}.i-d{stroke-dasharray:1 8}</style>';
+const STYLE = '<style>.i-l{stroke:var(--ill-line,#15161A);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.i-o{fill:var(--ill-fill,#F25C0A)}.i-p{fill:var(--ill-soft,#FF9A5C)}.i-c{fill:var(--ill-cream,#FFFFFF)}.i-s{fill:var(--ill-shade,#C5C9D1)}.i-g{fill:var(--ill-ground,#D7DAE0)}.i-w{fill:var(--ill-line,#15161A)}.i-n{fill:none}.i-d{stroke-dasharray:1 8}</style>';
 const svg = (title, body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 180" role="img" aria-label="${title}">${STYLE}${body}</svg>\n`;
 const ground = (cx = 120, rx = 92) => `<ellipse class="i-g" cx="${cx}" cy="164" rx="${rx}" ry="8" opacity=".7"/>`;
 const pin = (x, y, s = 1, fill = 'i-o') => `<g transform="translate(${x} ${y}) scale(${s})"><path class="${fill} i-l" d="M0 0c-9-11-15-17-15-26a15 15 0 0 1 30 0c0 9-6 15-15 26z"/><circle class="i-c i-l" cx="0" cy="-26" r="5.5"/></g>`;
-const sparkle = (x, y, s = 1) => `<path class="i-n i-l" transform="translate(${x} ${y}) scale(${s})" d="M0-7v14M-7 0h14"/>`;
+const sparkle = (x, y, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})"><path class="i-n i-l sparkle" d="M0-7v14M-7 0h14"/></g>`;
 const coin = (x, y, r = 9) => `<circle class="i-o i-l" cx="${x}" cy="${y}" r="${r}"/><path class="i-n i-l" d="M${x - 3} ${y - 4}h4a2.5 2.5 0 0 1 0 5h-4v-9M${x - 5} ${y - 2}h9M${x - 5} ${y}h9" stroke-width="2"/>`;
-const moto = (x, y, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})"><circle class="i-c i-l" cx="-14" cy="0" r="7"/><circle class="i-c i-l" cx="16" cy="0" r="7"/><path class="i-o i-l" d="M-20-6c2-8 9-11 17-11h6l5 11h6l-3-17h-6"/><path class="i-n i-l" d="M16 0 10-23h-6"/><path class="i-p i-l" d="M-16-18h11"/></g>`;
+const moto = (x, y, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})"><g class="wheels"><circle class="i-c i-l" cx="-14" cy="0" r="7"/><circle class="i-c i-l" cx="16" cy="0" r="7"/></g><path class="i-o i-l" d="M-20-6c2-8 9-11 17-11h6l5 11h6l-3-17h-6"/><path class="i-n i-l" d="M16 0 10-23h-6"/><path class="i-p i-l" d="M-16-18h11"/></g>`;
 
 const ART = {
   'planner-hero': svg('A road from pin A to pin B past a kilometer post',
@@ -66,10 +67,10 @@ const ART = {
     `${ground()}<rect class="i-c i-l" x="56" y="34" width="128" height="116" rx="18"/><rect class="i-o i-l" x="74" y="52" width="40" height="22" rx="11"/><circle class="i-c i-l" cx="103" cy="63" r="7"/><rect class="i-p i-l" x="74" y="86" width="40" height="22" rx="11"/><circle class="i-c i-l" cx="85" cy="97" r="7"/>`
     + `<path class="i-n i-l" d="M128 63h38M128 97h38M74 128h92"/><circle class="i-o i-l" cx="134" cy="128" r="7"/>`),
   'watch-hike': svg('A price tag rising with an up arrow',
-    `${ground()}<path class="i-n i-l" d="M60 140c26-6 44-22 58-42s34-38 62-48" stroke-dasharray="1 8"/><g transform="rotate(-14 120 92)"><path class="i-p i-l" d="M84 68h52l20 24-20 24H84a10 10 0 0 1-10-10V78a10 10 0 0 1 10-10z"/><circle class="i-c i-l" cx="136" cy="92" r="5"/><path class="i-n i-l" d="M90 84h26M90 100h18"/></g>`
+    `${ground()}<path class="i-n i-l" d="M60 140c26-6 44-22 58-42s34-38 62-48" stroke-dasharray="1 8"/><g class="price-tag"><g transform="rotate(-14 120 92)"><path class="i-o i-l" d="M84 68h52l20 24-20 24H84a10 10 0 0 1-10-10V78a10 10 0 0 1 10-10z"/><circle class="i-c i-l" cx="136" cy="92" r="5"/><path class="i-n i-l" d="M90 84h26M90 100h18"/></g></g>`
     + `<path class="i-o i-l" d="M172 66l16-28 16 28z"/><path class="i-n i-l" d="M188 66v22" stroke-width="5"/><path class="i-o" d="M186 66h4v22h-4z"/>${sparkle(52, 56)}`),
   'watch-rollback': svg('A price tag falling with a down arrow and coins',
-    `${ground()}<path class="i-n i-l" d="M56 48c28 6 46 22 60 42s34 36 64 44" stroke-dasharray="1 8"/><g transform="rotate(12 118 84)"><path class="i-p i-l" d="M80 62h52l20 24-20 24H80a10 10 0 0 1-10-10V72a10 10 0 0 1 10-10z"/><circle class="i-c i-l" cx="132" cy="86" r="5"/><path class="i-n i-l" d="M86 78h26M86 94h18"/></g>`
+    `${ground()}<path class="i-n i-l" d="M56 48c28 6 46 22 60 42s34 36 64 44" stroke-dasharray="1 8"/><g class="price-tag"><g transform="rotate(12 118 84)"><path class="i-c i-l" d="M80 62h52l20 24-20 24H80a10 10 0 0 1-10-10V72a10 10 0 0 1 10-10z"/><circle class="i-o i-l" cx="132" cy="86" r="5"/><path class="i-n i-l" d="M86 78h26M86 94h18"/></g></g>`
     + `<path class="i-w i-l" d="M176 48l14 26 14-26z"/>${coin(170, 146)}${coin(192, 142, 8)}${coin(181, 128, 8)}`),
   'help': svg('A signpost with a question mark',
     `${ground()}<path class="i-n i-l" d="M120 48v108" stroke-width="5"/><path class="i-c" d="M118 48h4v108h-4z"/><path class="i-o i-l" d="M70 50h80l14 14-14 14H70z"/><path class="i-p i-l" d="M170 88H92l-14 14 14 14h78z"/>`
@@ -77,6 +78,39 @@ const ART = {
 };
 // the "news" drawing above draws two arrows; replace its stray helper strokes with a clean down arrow
 ART['empty-news'] = ART['empty-news'].replace('<path class="i-w" d="M96 74l-4 7"/><path class="i-c i-l" d="M90 76l8 0" opacity="0"/>', '<path class="i-c i-l" d="M96 70l8 14 8-14z" transform="translate(0 2)"/>');
+
+// ---------------------------------------------------------------- v2 additions (landing, auth, 404, promo, splash)
+const svgW = (title, w, h, body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" role="img" aria-label="${title}">${STYLE}${body}</svg>\n`;
+const wheel = (x, y, r) => `<g class="wheel"><circle class="i-c i-l" cx="${x}" cy="${y}" r="${r}"/><circle class="i-w" cx="${x}" cy="${y}" r="${r * 0.28}"/><path class="i-n i-l" d="M${x} ${y - r * 0.72}v${r * 1.44}M${x - r * 0.72} ${y}h${r * 1.44}"/></g>`;
+const dashes = (y, from = -40, to = 520) => { let d = ''; for (let x = from; x < to; x += 40) d += `<rect class="i-c" x="${x}" y="${y}" width="22" height="5" rx="2.5"/>`; return `<g class="road-dashes">${d}</g>`; };
+ART['landing-hero'] = svgW('A jeepney, a motorcycle and a car on a road toward a fuel pump', 480, 300,
+  `<circle class="i-p" cx="392" cy="74" r="44" opacity=".55"/>${sparkle(60, 52)}${sparkle(300, 34, 0.8)}`
+  + `<rect class="i-g" x="0" y="232" width="480" height="68"/>${dashes(262)}`
+  + `<g transform="translate(404 118)"><rect class="i-c i-l" x="0" y="0" width="54" height="116" rx="12"/><rect class="i-p i-l" x="9" y="12" width="36" height="30" rx="6"/>`
+  + `<rect class="i-o fuel-level" x="12" y="15" width="30" height="24" rx="4"/><rect class="i-o i-l" x="0" y="80" width="54" height="36"/><path class="i-n i-l" d="M0 80h54"/>`
+  + `<path class="i-n i-l" d="M54 34h8a6 6 0 0 1 6 6v38c0 8-10 8-10 0V64"/><path class="i-w" d="M53 56h10v10H53z"/><path class="i-o i-l drop" d="M27 -20c-6 8-10 12-10 17a10 10 0 0 0 20 0c0-5-4-9-10-17z"/></g>`
+  + `<g transform="translate(300 178)"><path class="i-c i-l" d="M0 48V34a6 6 0 0 1 6-6l14-2 14-16h38l18 16 10 2a6 6 0 0 1 6 6v14z"/><path class="i-p i-l" d="M38 26l9-11h20l13 11z"/><path class="i-n i-l" d="M60 15v11"/>${wheel(26, 50, 13)}${wheel(82, 50, 13)}</g>`
+  + `<g transform="translate(212 196)"><path class="i-o i-l" d="M8 30c3-12 12-17 24-17h10l7 17h12l-4-24h-9"/><path class="i-n i-l" d="M64 40 55 6h-9"/><path class="i-w" d="M20 12h16v-5H20z"/>${wheel(14, 40, 13)}${wheel(64, 40, 13)}</g>`
+  + `<g transform="translate(26 136)"><path class="i-o i-l" d="M4 92V28h132l12 18h22l12 16v30z"/><path class="i-c i-l" d="M-4 20h150v10H-4z"/>`
+  + `<path class="i-c i-l" d="M16 38h22v24H16zM46 38h22v24H46zM76 38h22v24H76zM106 38h22v24h-22z"/><path class="i-n i-l" d="M4 70h178"/><path class="i-w" d="M178 72h6v12h-6z"/><path class="i-c i-l" d="M150 50h16l8 12h-24z"/>`
+  + `${wheel(44, 96, 17)}${wheel(152, 96, 17)}</g>`);
+ART['auth-panel'] = svgW('A scooter parked under a roof, a bell and a saved route card', 320, 220,
+  `<ellipse class="i-g" cx="160" cy="204" rx="140" ry="9" opacity=".35"/><path class="i-c i-l" d="M30 92l90-54 90 54"/><path class="i-n i-l" d="M48 92v108M192 92v108"/>`
+  + `<g transform="translate(78 132)"><path class="i-o i-l" d="M8 40c3-12 11-17 23-17h9l6 17h12l-4-26h-9"/><path class="i-n i-l" d="M62 50 54 14h-8"/>${wheel(14, 50, 13)}${wheel(62, 50, 13)}</g>`
+  + `<g transform="translate(222 40)"><rect class="i-c i-l" x="0" y="0" width="84" height="104" rx="14"/><path class="i-n i-l i-d" d="M18 78c10-18 30-10 34-30s18-20 18-24" stroke-width="3"/><circle class="i-o i-l" cx="18" cy="78" r="6"/><circle class="i-w" cx="70" cy="24" r="6"/></g>`
+  + `<g transform="translate(250 160)"><path class="i-c i-l" d="M-16 22c4-5 6-11 6-21a16 16 0 0 1 32 0c0 10 2 16 6 21z"/><path class="i-o i-l" d="M-20 22h48a4 4 0 0 1 0 8h-48a4 4 0 0 1 0-8z"/></g>${sparkle(290, 150, 0.9)}${sparkle(40, 40)}`);
+ART['not-found'] = svg('A road that ends at a question-mark sign',
+  `${ground()}<path class="i-c i-l" d="M24 160l60-60h40l-30 60z"/><path class="i-n i-l i-d" d="M62 156l40-44" stroke-width="3"/><path class="i-n i-l" d="M120 104l8-8M132 112l10-6M126 122l12 0"/>`
+  + `<path class="i-n i-l" d="M176 62v96" stroke-width="5"/><rect class="i-o i-l" x="146" y="30" width="60" height="44" rx="10"/><path class="i-n i-l" d="M168 44a8 8 0 1 1 10 8c-2 1-2 2-2 5M176 64v.5" stroke-width="3.5"/>${sparkle(214, 108)}`);
+ART['promo-adjust'] = svg('A weekly price board with a price tag and an arrow',
+  `<rect class="i-c i-l" x="36" y="28" width="124" height="112" rx="16"/><path class="i-n i-l" d="M56 54h70M56 72h84M56 90h56"/><rect class="i-p i-l" x="56" y="104" width="62" height="20" rx="6"/>`
+  + `<g class="price-tag"><path class="i-o i-l" d="M150 92h40l16 18-16 18h-40a8 8 0 0 1-8-8v-20a8 8 0 0 1 8-8z"/><circle class="i-c i-l" cx="190" cy="110" r="4"/></g>${sparkle(206, 50)}${sparkle(24, 150, 0.8)}`);
+ART['splash-mark'] = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 140" role="img" aria-label="TipidLitro">'
+  + '<defs><clipPath id="dropClip"><path d="M60 6C60 6 14 58 14 89a46 46 0 0 0 92 0C106 58 60 6 60 6z"/></clipPath></defs>'
+  + '<path d="M60 6C60 6 14 58 14 89a46 46 0 0 0 92 0C106 58 60 6 60 6z" fill="#FFFFFF"/>'
+  + '<g clip-path="url(#dropClip)"><rect class="fuel-level" x="0" y="70" width="120" height="70" fill="#111111"/></g>'
+  + '<path d="M60 6C60 6 14 58 14 89a46 46 0 0 0 92 0C106 58 60 6 60 6z" fill="none" stroke="#111111" stroke-width="4" stroke-linejoin="round"/>'
+  + '<path d="M50 118V76h14a12 12 0 0 1 0 24H50M42 84h34M42 92h34" fill="none" stroke="#F25C0A" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>\n';
 
 // Class rules (.i-l) win over presentation attributes, so per-shape stroke overrides become inline styles.
 const inlineStrokes = (s) => s.replace(/<(path|circle|rect|ellipse)([^>]*?)\/>/g, (m, tag, attrs) => {
@@ -118,10 +152,10 @@ function placeholder({ label, size, ratio, w, h, glyph }) {
   const cx = w / 2; const cy = h / 2;
   const fs = Math.max(14, Math.min(w, h * 2) / 22);
   const g = glyph === 'play'
-    ? `<circle cx="${cx}" cy="${cy - fs * 1.4}" r="${fs * 1.5}" fill="#F26A1B"/><path d="M${cx - fs * 0.45} ${cy - fs * 2.15}l${fs * 1.25} ${fs * 0.75}-${fs * 1.25} ${fs * 0.75}z" fill="#2A1606"/>`
-    : `<g transform="translate(${cx} ${cy - fs * 1.4}) scale(${fs / 14})" fill="none" stroke="#C4520D" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M-16 -9h7l3-5h12l3 5h7a3 3 0 0 1 3 3v16a3 3 0 0 1-3 3h-32a3 3 0 0 1-3-3v-16a3 3 0 0 1 3-3z" fill="#FDDCC4"/><circle r="6.5" cy="1"/></g>`;
+    ? `<circle cx="${cx}" cy="${cy - fs * 1.4}" r="${fs * 1.5}" fill="#F25C0A"/><path d="M${cx - fs * 0.45} ${cy - fs * 2.15}l${fs * 1.25} ${fs * 0.75}-${fs * 1.25} ${fs * 0.75}z" fill="#111111"/>`
+    : `<g transform="translate(${cx} ${cy - fs * 1.4}) scale(${fs / 14})" fill="none" stroke="#B23F00" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M-16 -9h7l3-5h12l3 5h7a3 3 0 0 1 3 3v16a3 3 0 0 1-3 3h-32a3 3 0 0 1-3-3v-16a3 3 0 0 1 3-3z" fill="#FFFFFF"/><circle r="6.5" cy="1"/></g>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" role="img" aria-label="Placeholder: ${esc(label)}">`
-    + '<style>.bg{fill:#EFE4D6}.fr{fill:none;stroke:#C9B59F;stroke-width:2;stroke-dasharray:8 8}.t{fill:#4A3527;font-family:"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-weight:700;letter-spacing:.06em}.s{fill:#6F594A;font-family:"Segoe UI",Roboto,Helvetica,Arial,sans-serif}@media (prefers-color-scheme:dark){.bg{fill:#2D2620}.fr{stroke:#5A4B3F}.t{fill:#F0DCCB}.s{fill:#B39D8A}}</style>'
+    + '<style>.bg{fill:#E2E4E9}.fr{fill:none;stroke:#9AA0AA;stroke-width:2;stroke-dasharray:8 8}.t{fill:#2A2C32;font-family:"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-weight:700;letter-spacing:.06em}.s{fill:#4F535B;font-family:"Segoe UI",Roboto,Helvetica,Arial,sans-serif}</style>'
     + `<rect class="bg" width="${w}" height="${h}"/><rect class="fr" x="${fs * 0.7}" y="${fs * 0.7}" width="${w - fs * 1.4}" height="${h - fs * 1.4}" rx="${fs}"/>${g}`
     + `<text class="t" x="${cx}" y="${cy + fs * 1.1}" text-anchor="middle" font-size="${fs}">${esc(label)} — ${size}</text>`
     + `<text class="s" x="${cx}" y="${cy + fs * 2.4}" text-anchor="middle" font-size="${fs * 0.72}">${ratio} · replace: see docs/MEDIA.md</text></svg>\n`;
@@ -136,13 +170,27 @@ const SLOTS = {
   stationsBanner: ['STATIONS BANNER', '1600×400', '4:1', 1600, 400, 'photo'],
   garageBanner: ['GARAGE BANNER', '1600×400', '4:1', 1600, 400, 'photo'],
   newsFallbackImage: ['NEWS IMAGE', '800×450', '16:9', 800, 450, 'photo'],
+  landingHeroPhoto: ['LANDING HERO PHOTO', '1600×1000', '16:10', 1600, 1000, 'photo'],
+  landingPhoneScreen1: ['PHONE SCREEN 1', '1080×2280', '9:19', 540, 1140, 'photo'],
+  landingPhoneScreen2: ['PHONE SCREEN 2', '1080×2280', '9:19', 540, 1140, 'photo'],
+  landingPhoneScreen3: ['PHONE SCREEN 3', '1080×2280', '9:19', 540, 1140, 'photo'],
+  landingVideo: ['LANDING VIDEO', '1920×1080', '16:9', 1600, 900, 'play'],
+  landingVideoPoster: ['LANDING VIDEO POSTER', '1920×1080', '16:9', 1600, 900, 'photo'],
+  featurePlanner: ['FEATURE: TRIP PLANNER', '1200×750', '16:10', 1200, 750, 'photo'],
+  featurePrices: ['FEATURE: FUEL PRICES', '1200×750', '16:10', 1200, 750, 'photo'],
+  featureWatch: ['FEATURE: PRICE WATCH', '1200×750', '16:10', 1200, 750, 'photo'],
+  featureStations: ['FEATURE: STATIONS', '1200×750', '16:10', 1200, 750, 'photo'],
+  featureGarage: ['FEATURE: GARAGE', '1200×750', '16:10', 1200, 750, 'photo'],
+  featureChat: ['FEATURE: ASK LITRO', '1200×750', '16:10', 1200, 750, 'photo'],
+  ogImage: ['OG IMAGE', '1200×630', '1.91:1', 1200, 630, 'photo'],
+  authPanelImage: ['AUTH PANEL IMAGE', '960×1200', '4:5', 960, 1200, 'photo'],
 };
 for (const [slot, [label, size, ratio, w, h, glyph]] of Object.entries(SLOTS)) writeFileSync(join(PH, `${slot}.svg`), placeholder({ label, size, ratio, w, h, glyph }));
 
 // Mascot placeholders: a plain droplet silhouette in a dashed frame. Not a character design.
 for (const state of ['idle', 'happy', 'thinking', 'worried', 'celebrate', 'wave']) {
   writeFileSync(join(PH, `mascot-${state}.svg`), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="Mascot placeholder: ' + state + '">'
-    + '<style>.f{fill:#FDDCC4}.e{fill:none;stroke:#C4520D;stroke-width:3;stroke-dasharray:7 7}.b{fill:#F26A1B}.t{fill:#4A3527;font-family:"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-weight:700;letter-spacing:.04em}@media (prefers-color-scheme:dark){.f{fill:#4A2C18}.e{stroke:#FFA566}.t{fill:#F5EBE1}}</style>'
+    + '<style>.f{fill:#FFFFFF}.e{fill:none;stroke:#B23F00;stroke-width:3;stroke-dasharray:7 7}.b{fill:#F25C0A}.t{fill:#15161A;font-family:"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-weight:700;letter-spacing:.04em}</style>'
     + '<rect class="f" x="4" y="4" width="192" height="192" rx="48"/><rect class="e" x="4" y="4" width="192" height="192" rx="48"/>'
     + '<path class="b" d="M100 30c-22 30-40 50-40 74a40 40 0 0 0 80 0c0-24-18-44-40-74z" opacity=".9"/>'
     + `<text class="t" x="100" y="166" text-anchor="middle" font-size="19">MASCOT</text><text class="t" x="100" y="186" text-anchor="middle" font-size="15">${state}</text></svg>\n`);
