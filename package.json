@@ -27,5 +27,11 @@
     "leaflet": "^1.9.4",
     "mysql2": "^3.24.6",
     "pdfjs-dist": "^6.4.299"
+  },
+  "devDependencies": {
+    "@expo-google-fonts/gabarito": "^0.4.2",
+    "@expo-google-fonts/martian-mono": "^0.4.2",
+    "@expo-google-fonts/onest": "^0.4.2",
+    "wawoff2": "^2.0.1"
   }
 }

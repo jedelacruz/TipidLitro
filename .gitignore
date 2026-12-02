@@ -8,3 +8,4 @@ data/
 .claude/skills/
 .claude/agents/
 skills-lock.json
+build/
