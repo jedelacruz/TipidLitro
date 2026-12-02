@@ -1,6 +1,6 @@
 // Trip Planner: where → vehicle → (optional extras) → a plain-language peso answer,
 // with details (breakdown, history, elevation, weather, comparison) one tab away.
-import { PRODUCT_LABELS, alertBox, api, brandHex, chartCaption, clear, countUp, debounce, downloadGpx, dropdown, empty, fmt, getLocation, h, icon, loading, makeChart, modal, on, openInMenu, setQuery, skeleton, state, store, themeColors, toast, vehicleIcon, vehicleIconName, vendorsReady } from '../lib.js';
+import { PRODUCT_LABELS, alertBox, api, brandHex, chartCaption, clear, countUp, debounce, downloadGpx, dropdown, empty, fmt, fuelLoader, getLocation, h, icon, loading, makeChart, modal, on, openInMenu, setQuery, skeleton, state, store, themeColors, toast, vehicleIcon, vehicleIconName, vendorsReady } from '../lib.js';
 import { MASCOT_NAME, mascot, mediaVideo } from '../media.js';
 import { helpButton, startTour, tabBar, term, tip } from '../ui.js';
 
@@ -73,7 +73,8 @@ export function baseMap(el, center = MANILA, zoom = 11) {
   setTimeout(() => map.invalidateSize(), 50);
   return map;
 }
-const pinIcon = (text, color, cls = '') => window.L.divIcon({ className: '', html: `<div class="map-pin ${cls}" style="background:${color}"><span>${text}</span></div>`, iconSize: [32, 32], iconAnchor: [16, 32] });
+const pinIcon = (text, color, cls = '', drop = false) => window.L.divIcon({ className: '', html: `<div class="${drop ? 'pin-drop' : ''}"><div class="map-pin ${cls}" style="background:${color}"><span>${text}</span></div></div>`, iconSize: [34, 34], iconAnchor: [17, 42] });
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const shortLabel = (p) => (p?.label || 'Point').split(',')[0];
 
 const TOUR = [
@@ -164,8 +165,8 @@ export async function render(root, params) {
   const budgetIn = h('input', { type: 'number', min: '10', step: '10', placeholder: '₱ 300', inputmode: 'numeric' });
   const stepLabel = (n, text, sub) => h('div', { class: 'step-label' }, h('span', { class: 'step-num' }, String(n)), text, sub ? h('span', { class: 'muted' }, sub) : null);
 
-  const form = h('div', { class: 'card' },
-    h('div', { class: 'card-head' }, h('h2', { style: { margin: 0, display: 'flex', alignItems: 'center', gap: '10px' } }, 'Plan a trip', helpButton('Trip Planner', { ...PLANNER_HELP, extra: h('button', { class: 'btn small', type: 'button', style: { marginTop: '12px' }, onClick: () => { document.querySelector('.modal-back')?.remove(); runTour(); } }, 'Take the 1-minute tour') })),
+  const form = h('div', { class: 'ctl' },
+    h('div', { class: 'panel-title' }, h('h2', null, 'Plan a trip', helpButton('Trip Planner', { ...PLANNER_HELP, extra: h('button', { class: 'btn small', type: 'button', style: { marginTop: '12px' }, onClick: () => { document.querySelector('.modal-back')?.remove(); runTour(); } }, 'Take the 1-minute tour') })),
       h('span', { class: 'muted', style: { fontSize: 'var(--fs-xs)' } }, 'or tap the map')),
     stepLabel(1, 'Where?'),
     stopsBox,
@@ -204,7 +205,7 @@ export async function render(root, params) {
   const panel = h('section', { class: 'panel', 'aria-label': 'Trip planner' }, sheetHandle, form, results, rangeCard);
   const firstVisit = !store.get('welcomed') && !(params.o && params.d);
   if (firstVisit) form.before(welcome);
-  else if (!(params.o && params.d)) results.append(h('div', { class: 'card flat' }, empty('planner-hero', 'Your trip cost shows up here', 'Set where you\'re going and pick a vehicle. You get the peso total first, with every assumption shown.')));
+  else if (!(params.o && params.d)) results.append(h('div', { class: 'card' }, empty('planner-hero', 'Your trip cost shows up here', 'Set where you\'re going and pick a vehicle. You get the peso total first, with every assumption shown.')));
   root.append(h('div', { class: 'planner' }, panel, mapWrap));
   function runTour() { store.set('welcomed', true); welcome.remove(); if (phoneMq.matches) setSheet('full'); setTimeout(() => startTour(TOUR, 'tourDone'), phoneMq.matches ? 280 : 0); }
 
@@ -264,12 +265,15 @@ export async function render(root, params) {
   const firstEmpty = () => { const i = S.points.findIndex((p) => !p); return i >= 0 ? i : S.points.length - 1; };
   map.on('click', async (e) => { await setPoint(firstEmpty(), { lat: e.latlng.lat, lng: e.latlng.lng, label: null }, true); });
 
+  const lastPins = new Map();
   function drawMarkers() {
     S.markers.forEach((m) => m.remove()); S.markers = [];
     S.points.forEach((p, i) => {
       if (!p) return;
       const last = i === S.points.length - 1;
-      const m = L.marker([p.lat, p.lng], { draggable: true, icon: pinIcon(i === 0 ? 'A' : last ? 'B' : String(i), i === 0 ? brandHex() : last ? cssVar('--text') : cssVar('--muted'), i === 0 ? 'a' : ''), title: p.label || '' }).addTo(map);
+      const key = `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`;
+      const moved = lastPins.get(i) !== key; lastPins.set(i, key);
+      const m = L.marker([p.lat, p.lng], { draggable: true, icon: pinIcon(i === 0 ? 'A' : last ? 'B' : String(i), i === 0 ? brandHex() : last ? cssVar('--text') : cssVar('--muted'), i === 0 ? 'a' : '', moved), title: p.label || '' }).addTo(map);
       m.on('dragend', () => { const ll = m.getLatLng(); setPoint(i, { lat: ll.lat, lng: ll.lng, label: null }, true); });
       S.markers.push(m);
     });
@@ -398,6 +402,14 @@ export async function render(root, params) {
     e.preventDefault();
     pickVehicle(btns[(i + step + btns.length) % btns.length].dataset.key);
   });
+  /** Tank size for the fill-up estimate: the Garage vehicle's own tank, else a labeled typical size. */
+  function tankInfo() {
+    const [kind, id] = S.vehicleKey.split(':');
+    if (kind === 'uv') { const v = myVehicles.find((x) => String(x.id) === id); if (v?.tank_liters) return { liters: Number(v.tank_liters), label: `your ${v.name}'s ${fmt.num(v.tank_liters, 0)} L tank` }; }
+    const cat = currentVehicle()?.category;
+    const d = { motorcycle: 5, tricycle: 8, car: 40, suv: 60, mpv: 50, pickup: 75, van: 70, truck: 80, jeepney: 60 }[cat] || 40;
+    return { liters: d, label: `a typical ${d} L tank${state.user ? ' (add your tank size in My Garage)' : ''}` };
+  }
   function currentVehicle() {
     const [kind, id] = S.vehicleKey.split(':');
     if (kind === 'uv') { const v = myVehicles.find((x) => String(x.id) === id); return v ? { category: v.category, fuel: v.fuel_type, product: v.product, kmpl: v.kmpl, plate: v.plate_digit } : null; }
@@ -532,7 +544,17 @@ export async function render(root, params) {
       line.on('click', (e) => { L.DomEvent.stopPropagation(e); S.selected = i; drawResults(); drawRoutes(false); });
       S.routeLayers.push(line);
     }
-    if (fit) map.fitBounds(S.routeLayers[S.routeLayers.length - 1].getBounds(), { padding: [40, 40] });
+    if (fit) {
+      const selLine = S.routeLayers[S.routeLayers.length - 1];
+      map.fitBounds(selLine.getBounds(), { padding: [40, 40], animate: false });
+      const path = selLine.getElement?.();
+      if (path?.getTotalLength && !reducedMotion()) {
+        const len = path.getTotalLength();
+        path.style.strokeDasharray = `${len}`;
+        path.animate([{ strokeDashoffset: len }, { strokeDashoffset: 0 }], { duration: 900, easing: 'cubic-bezier(0.77, 0, 0.175, 1)' }).finished
+          .then(() => { path.style.strokeDasharray = ''; }).catch(() => {});
+      }
+    }
   }
 
   function summaryText() {
@@ -550,11 +572,10 @@ export async function render(root, params) {
 
   // ---------------------------------------------------------- results
   function skeletonResult() {
-    return h('div', { class: 'card skel-card', role: 'status', 'aria-label': `${MASCOT_NAME} is working out your trip cost` },
-      h('div', { class: 'pump' }, h('div', { class: 'row', style: { flexWrap: 'nowrap', gap: '14px' } }, mascot('thinking', { size: 56 }),
-        h('div', { style: { flex: 1, minWidth: 0 } }, h('p', { class: 'route-label' }, 'Finding routes and checking prices, hills and weather…'), skeleton('72%', 38)))),
-      h('div', { class: 'tiles four' }, [0, 1, 2, 3].map(() => h('div', { class: 'tile' }, skeleton('55%', 10), h('div', { style: { height: '8px' } }), skeleton('80%', 18)))),
-      skeleton('100%', 14), skeleton('82%', 14));
+    return h('div', { class: 'skel-card', role: 'status', 'aria-label': `${MASCOT_NAME} is working out your trip cost` },
+      h('div', { class: 'pump' }, fuelLoader('Finding routes and checking prices, hills and weather…'), skeleton('64%', 48),
+        h('div', { class: 'dial-stats' }, [0, 1, 2, 3].map(() => h('div', null, skeleton('55%', 10), h('div', { style: { height: '8px' } }), skeleton('80%', 16))))),
+      h('div', { class: 'card stack', style: { gap: '10px' } }, skeleton('100%', 54), skeleton('100%', 14), skeleton('82%', 14)));
   }
 
   let lastTotal = 0;
@@ -573,7 +594,6 @@ export async function render(root, params) {
     const priceNote = p.electricity || p.custom
       ? [`${fmt.peso(p.price)}/${u} · ${p.basis}`]
       : [`${fmt.peso(p.price)}/${u} · `, p.area && p.area !== 'ALL' ? `${p.area} ` : `${p.region} `, term('common', 'common price'), ` · DOE week of ${fmt.week(p.weekStart, p.weekEnd)}${p.historical ? ' (past week)' : ''}${p.estimate ? ' (estimate)' : ''}`];
-    const tile = (k, v, sub) => h('div', { class: 'tile' }, h('div', { class: 'k' }, k), h('div', { class: 'v' }, v), sub ? h('div', { class: 's' }, sub) : null);
     const tripName = `${from} to ${to}`;
     const moreActions = dropdown(h('button', { class: 'btn small', type: 'button', 'aria-haspopup': 'menu' }, 'More', icon('chev')), (menu, close) => {
       menu.append(
@@ -586,16 +606,26 @@ export async function render(root, params) {
     // The pump window: the peso total is the hero. It counts up when it first appears.
     const amt = h('span', { 'aria-hidden': 'true' });
     const what = R.extras.total ? 'total trip cost' : `${u === 'kWh' ? 'electricity' : 'fuel'} cost${R.roundTrip ? ', round trip' : ''}`;
-    const card = h('div', { class: `card result-card ${firstReveal ? 'reveal' : ''}` },
+    const stat = (k, v, sub) => h('div', null, h('div', { class: 'k' }, k), h('div', { class: 'v' }, v), sub ? h('div', { class: 's' }, sub) : null);
+    const tank = u === 'kWh' ? null : tankInfo();
+    const card = h('div', { class: `result-card ${firstReveal ? 'reveal' : ''}` },
+      // ResultDial: the raised card on the base color; the peso total counts up when it first appears
       h('div', { class: 'pump' },
         h('p', { class: 'route-label' }, `${R.points[0].label || 'Start'} to ${R.points[R.points.length - 1].label || 'Destination'}`),
         h('span', { class: 'big' }, h('span', { class: 'peso', 'aria-hidden': 'true' }, '₱'), amt, h('span', { class: 'sr-only' }, `${fmt.peso(r.totalCost)} ${what}`)),
-        h('span', { class: 'what' }, what)),
-      h('div', { class: 'tiles four' },
-        tile(u === 'kWh' ? 'Energy' : 'Fuel', `${fmt.num(r.liters, 2)} ${u}`),
-        tile('Distance', `${r.distanceKm} km`),
-        tile('Time', fmt.dur(r.durationMin), `${R.conditions.traffic} traffic`),
-        R.splitWays > 1 ? tile('Each person', fmt.peso(r.perPerson)) : r.monthly ? tile('Per month', fmt.peso(r.monthly, 0), `${R.tripsPerWeek} trips/week`) : tile('CO₂', `${fmt.num(r.co2Kg)} kg`)),
+        h('span', { class: 'what' }, what),
+        h('div', { class: 'dial-stats' },
+          stat(u === 'kWh' ? 'Energy' : 'Fuel', `${fmt.num(r.liters, 2)} ${u}`),
+          stat('Distance', `${r.distanceKm} km`),
+          stat('Time', fmt.dur(r.durationMin), `${R.conditions.traffic} traffic`),
+          R.splitWays > 1 ? stat('Each person', fmt.peso(r.perPerson)) : r.monthly ? stat('Per month', fmt.peso(r.monthly, 0), `${R.tripsPerWeek} trips/week`) : stat('CO₂', `${fmt.num(r.co2Kg)} kg`))),
+      h('div', { class: 'card result-body' },
+      // CostEstimate: what a fill-up costs at this trip's price
+      tank && p.price ? h('div', null,
+        h('div', { class: 'section-title', style: { marginTop: 0 } }, `Fill-up cost at ${fmt.peso(p.price)}/L`),
+        h('div', { class: 'tank-est' }, [['¼ tank', 0.25], ['½ tank', 0.5], ['¾ tank', 0.75], ['Full', 1]].map(([f, x]) => h('div', null,
+          h('div', { class: 'f' }, f), h('div', { class: 'p' }, fmt.peso(tank.liters * x * p.price, 0)), h('div', { class: 'l' }, `${fmt.num(tank.liters * x, 1)} L`)))),
+        h('p', { class: 'faint', style: { fontSize: 'var(--fs-xs)', margin: '6px 0 0' } }, `For ${tank.label}.`)) : null,
       h('p', { class: 'plain' }, sentence),
       h('p', { class: 'muted', style: { fontSize: 'var(--fs-xs)', lineHeight: 'var(--lh-xs)', margin: '6px 0 0' } }, 'Price: ', priceNote),
       R.extras.total ? h('div', { style: { margin: '12px 0 0' } },
@@ -609,9 +639,9 @@ export async function render(root, params) {
         openInMenu(R.points, { twoWheeler: R.vehicle.twoWheel && !R.vehicle.electric, gpx: () => downloadGpx(tripName, R.points, r.geometry) }),
         h('button', { class: 'btn small', type: 'button', onClick: share }, icon('share'), 'Share'),
         h('button', { class: 'btn small', type: 'button', onClick: save }, icon('save'), 'Save'),
-        moreActions));
+        moreActions)));
     results.append(card);
-    countUp(amt, r.totalCost, (n) => fmt.num(n, 2), { from: firstReveal ? 0 : lastTotal });
+    countUp(amt, r.totalCost, (n) => fmt.num(n, 2), { from: firstReveal ? 0 : lastTotal, ms: firstReveal ? 600 : 300 });
     lastTotal = r.totalCost;
 
     // Warnings: the most important two, the rest behind "show more".
@@ -627,11 +657,11 @@ export async function render(root, params) {
     if (R.routes.length > 1) {
       const rec = R.routes[R.recommendedIndex] || R.routes[0];
       results.append(h('div', null, h('div', { class: 'section-title' }, `${R.routes.length} routes found. Tap one to compare.`),
-        h('div', { class: 'route-opts', role: 'radiogroup', 'aria-label': 'Route' }, R.routes.map((x, i) => {
+        h('div', { class: `route-opts ${firstReveal ? 'stagger' : ''}`, role: 'radiogroup', 'aria-label': 'Route' }, R.routes.map((x, i) => {
           const d = Math.round((x.totalCost - rec.totalCost) * 100) / 100;
           const isRec = x === rec;
           return h('button', {
-            type: 'button', role: 'radio', 'aria-checked': String(i === S.selected), class: `route-opt ${i === S.selected ? 'on' : ''}`, onClick: () => { S.selected = i; drawResults(); drawRoutes(false); },
+            type: 'button', role: 'radio', 'aria-checked': String(i === S.selected), class: `route-opt ${i === S.selected ? 'on' : ''}`, style: { '--i': i }, onClick: () => { S.selected = i; drawResults(); drawRoutes(false); },
           }, h('div', { class: 'chips' }, x.tags.map((t) => h('span', { class: `badge ${t === 'recommended' ? 'brand' : t === 'cheapest' ? 'green' : 'gray'}` }, t)), x.motorwayIssue ? h('span', { class: 'badge red' }, 'expressway') : null),
             h('div', { class: 'cost' }, fmt.peso(x.totalCost)),
             h('div', { class: 'meta' }, `${x.distanceKm} km · ${fmt.dur(x.durationMin)}`),

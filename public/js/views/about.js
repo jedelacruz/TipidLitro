@@ -3,7 +3,7 @@ import { h, icon, illustration } from '../lib.js';
 import { MASCOT_NAME, mediaImg, mediaVideo } from '../media.js';
 import { GLOSSARY, pageHeader, section } from '../ui.js';
 
-const FAQ = [
+export const FAQ = [
   ['Where do the prices come from?', 'From the Department of Energy (DOE). DOE monitors pump prices every week and publishes PDF reports. TipidLitro downloads and reads them automatically every hour.'],
   ['Why is my station cheaper or pricier?', 'DOE\'s "common price" is what most stations charge. Individual stations, brands and promos differ. Use Stations to compare, or type your own price under More options.'],
   ['How accurate is the trip cost?', 'Usually close for normal driving. It adjusts for traffic, hills, weather, aircon and load. Log your fill-ups in My Garage to use your real km/L.'],
