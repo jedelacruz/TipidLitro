@@ -1,5 +1,6 @@
 // TipidLitro server: REST API + static web app + scheduled sync jobs.
 import express from 'express';
+import fs from 'node:fs/promises';
 import path from 'node:path';
 import { config, ROOT } from './config.js';
 import { closeDb, initDb } from './db/index.js';
@@ -37,6 +38,22 @@ app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Not found')));
 const publicDir = path.join(ROOT, 'public');
 app.use('/vendor/leaflet', express.static(path.join(ROOT, 'node_modules/leaflet/dist'), { maxAge: '7d' }));
 app.use('/vendor/chart', express.static(path.join(ROOT, 'node_modules/chart.js/dist'), { maxAge: '7d' }));
+// Which real photos/videos/mascot files exist (so the web app can show placeholders without 404s).
+// Read-only: lists file names under public/media/{photos,videos,mascot}. See docs/MEDIA.md.
+const MEDIA_DIRS = ['photos', 'videos', 'mascot'];
+const MEDIA_EXT = /\.(jpe?g|png|webp|avif|gif|svg|mp4|webm)$/i;
+let mediaCache = { at: 0, body: null };
+app.get('/media/manifest.json', async (_req, res) => {
+  if (!mediaCache.body || Date.now() - mediaCache.at > 5000) {
+    const out = {};
+    for (const dir of MEDIA_DIRS) {
+      try { out[dir] = (await fs.readdir(path.join(publicDir, 'media', dir))).filter((f) => MEDIA_EXT.test(f)).sort(); } catch { out[dir] = []; }
+    }
+    mediaCache = { at: Date.now(), body: out };
+  }
+  res.setHeader('Cache-Control', 'no-cache');
+  res.json(mediaCache.body);
+});
 app.use(express.static(publicDir, { maxAge: 0, etag: true }));
 // Single-page app: every non-API path serves the shell.
 app.get('/{*path}', (_req, res) => res.sendFile(path.join(publicDir, 'index.html')));
