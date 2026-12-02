@@ -1,6 +1,6 @@
 // App shell: routing, header (auth, theme, notifications, mobile menu), live price ticker,
 // "new DOE prices" banner, chat widget.
-import { $, $$, api, clear, dropdown, emit, fmt, h, icon, modal, parseHash, state, store, toast, vendorsReady } from './lib.js';
+import { $, $$, api, clear, dropdown, emit, empty, fmt, h, icon, modal, parseHash, skeleton, state, store, toast, vendorsReady } from './lib.js';
 import { initChat } from './chat.js';
 
 const VIEWS = {
@@ -26,7 +26,9 @@ async function render() {
   currentRoute = name;
   if (typeof cleanup === 'function') { try { cleanup(); } catch { /* ignore */ } }
   cleanup = null;
-  $$('[data-route]').forEach((a) => a.classList.toggle('active', a.dataset.route === name));
+  $$('[data-route]').forEach((a) => { const on = a.dataset.route === name; a.classList.toggle('active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  document.body.classList.toggle('route-plan', name === 'plan');
+  document.body.dataset.route = name;
   // Each view gets a fresh container: if the user navigates away while a view is still loading,
   // its late updates land in a detached node instead of the new page.
   const root = h('div', { class: 'view' });
@@ -38,7 +40,7 @@ async function render() {
     cleanup = await mod.render(root, params);
   } catch (err) {
     console.error(err);
-    root.append(h('div', { class: 'card' }, h('h2', null, 'Something went wrong'), h('p', { class: 'muted' }, err.message)));
+    root.append(h('div', { class: 'card' }, empty('error', 'This page didn\'t load', `${err.message} Check your connection, then reload the page.`, h('button', { class: 'btn primary', type: 'button', onClick: () => location.reload() }, 'Reload'))));
   }
   document.title = `${TITLES[name]} · TipidLitro`;
 }
@@ -172,15 +174,16 @@ async function renderBell() {
 
 // ---------------------------------------------------------------- ticker + "new prices" banner
 let tickerTimer = null;
+const BANNER = $('#updateBanner'); // lives inside the ticker row, so "New from DOE" never shifts the page
 async function refreshTicker() {
   const el = $('#ticker');
   try {
     const [sum, status] = await Promise.all([api('/prices/summary'), api('/status')]);
     state.status = status;
     const ncr = sum.regions.find((r) => r.region === 'NCR');
-    clear(el);
+    clear(el).append(BANNER);
     if (!ncr?.weekStart) {
-      el.append(h('span', { class: 'tk' }, h('span', { class: 'spinner', style: { width: '14px', height: '14px', borderWidth: '2px' } }), ' Fetching the latest DOE pump prices… (first run takes about a minute)'));
+      el.append(h('span', { class: 'tk' }, skeleton('40px', 10), 'Getting the latest DOE pump prices. The first run takes about a minute.'));
       clearTimeout(tickerTimer); tickerTimer = setTimeout(refreshTicker, 15000);
       return;
     }
@@ -201,7 +204,7 @@ async function refreshTicker() {
     showUpdateBanner(sum, status);
     clearTimeout(tickerTimer); tickerTimer = setTimeout(refreshTicker, 10 * 60 * 1000);
   } catch (e) {
-    clear(el).append(h('span', null, navigator.onLine ? `Price service unavailable: ${e.message}` : 'You are offline — showing saved data where available.'));
+    clear(el).append(BANNER, h('span', { class: 'tk' }, icon('alert'), navigator.onLine ? `Prices aren't loading right now (${e.message}). Retrying in 30 seconds.` : 'You\'re offline. Showing the last saved prices.'));
     clearTimeout(tickerTimer); tickerTimer = setTimeout(refreshTicker, 30000);
   }
 }
