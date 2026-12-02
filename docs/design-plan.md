@@ -1,7 +1,10 @@
 # TipidLitro design plan: "Pump Window" soft UI
 
-Status: **draft, waiting for approval.** No code has been changed yet.
-Branch: `design/neumorphism-orange`
+Status: **approved and implemented** on branch `design/neumorphism-orange`. Short reference: [`DESIGN.md`](../DESIGN.md). Media slots: [`MEDIA.md`](MEDIA.md).
+
+Two places where the build differs from this plan:
+- woff2 files are written with `wawoff2` (WebAssembly, no install script) instead of `ttf2woff2`. It does the same job, and nothing has to be compiled on a fresh clone.
+- The installed agent skills (`.claude/skills/`, `.claude/agents/`, `skills-lock.json`) are git-ignored, as decided in section 8.
 
 This is a design upgrade only. Every feature, API route and behavior in README.md stays as it is. The website stays plain HTML/CSS/ES modules with no framework, no bundler and no CSS framework. The mobile app stays Expo SDK 58 JavaScript.
 
