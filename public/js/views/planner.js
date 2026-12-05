@@ -66,10 +66,43 @@ export function autocomplete(input, onPick, getBias) {
   input.addEventListener('blur', () => setTimeout(close, 150));
 }
 
-export function baseMap(el, center = MANILA, zoom = 11) {
+/**
+ * Leaflet map with OpenStreetMap street tiles. { satellite: true } adds a Street | Satellite toggle
+ * (top right). Street is the default; satellite is Esri World Imagery with place names on top.
+ */
+export function baseMap(el, center = MANILA, zoom = 11, { satellite = false } = {}) {
   const L = window.L;
   const map = L.map(el, { zoomControl: true, attributionControl: true }).setView(center, zoom);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(map);
+  const street = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, className: 'street-tiles', attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(map);
+  if (satellite) {
+    const imagery = L.layerGroup([
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 18, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics, and the GIS User Community' }),
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 18 }),
+    ]);
+    const Toggle = L.Control.extend({
+      options: { position: 'topright' },
+      onAdd() {
+        const seg = L.DomUtil.create('div', 'seg map-layers');
+        seg.setAttribute('role', 'group');
+        seg.setAttribute('aria-label', 'Map style');
+        const btns = [['street', 'Street', 'map'], ['satellite', 'Satellite', 'globe']].map(([k, label, ico]) => {
+          const b = h('button', { type: 'button', class: k === 'street' ? 'on' : '', 'aria-pressed': String(k === 'street') }, icon(ico), label);
+          b.addEventListener('click', () => {
+            const sat = k === 'satellite';
+            if (sat) { map.removeLayer(street); imagery.addTo(map); } else { map.removeLayer(imagery); street.addTo(map); }
+            btns.forEach((x) => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); });
+            el.classList.toggle('is-satellite', sat);
+          });
+          return b;
+        });
+        seg.append(...btns);
+        L.DomEvent.disableClickPropagation(seg);
+        L.DomEvent.disableScrollPropagation(seg);
+        return seg;
+      },
+    });
+    map.addControl(new Toggle());
+  }
   setTimeout(() => map.invalidateSize(), 50);
   return map;
 }
@@ -263,7 +296,7 @@ export async function render(root, params) {
   requestAnimationFrame(onResize);
 
   // ---------------------------------------------------------- map
-  const map = baseMap(mapEl);
+  const map = baseMap(mapEl, undefined, undefined, { satellite: true });
   const firstEmpty = () => { const i = S.points.findIndex((p) => !p); return i >= 0 ? i : S.points.length - 1; };
   map.on('click', async (e) => { await setPoint(firstEmpty(), { lat: e.latlng.lat, lng: e.latlng.lng, label: null }, true); });
 

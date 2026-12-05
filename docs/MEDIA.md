@@ -79,7 +79,25 @@ To use Litro on the splash screen too, set `SPLASH_MASCOT.enabled = true` in `pu
 
 ## Station brand logos
 
-No official station logos are bundled. Each brand shows a colored rounded square with initials (`BRAND_BADGES` in `public/js/media.js`). To use a logo you have the rights to, save it as `public/media/brands/<brand>.svg` (or `.png`/`.webp`); the file name is the brand in lower case with spaces as dashes, for example `petron.svg`, `flying-v.svg`, `petro-gazz.svg`.
+Logos come only from freely licensed files on Wikimedia Commons; brands without one keep their initials (a colored rounded square, `BRAND_BADGES` in `public/js/media.js`).
+
+| Brand | File | Source and license |
+|---|---|---|
+| PTT | `public/media/brands/ptt.svg` | "PTT Public Company logo.svg", public domain |
+| Shell | `public/media/brands/shell.svg` | "Shell 1994 wordmark.svg", public domain (the wordmark; the shell emblem has no free file) |
+| TotalEnergies | `public/media/brands/total.webp` | "Logo TotalEnergies (2021).png", public domain |
+| SEAOIL | `public/media/brands/seaoil.webp` | "SEAOIL logo.jpg" by CathySioson, CC BY-SA 4.0 (credited on the Help page) |
+| Petron, Caltex, Phoenix, Unioil, Flying V, Jetti, Cleanfuel, Petro Gazz | none: initials | no free current logo on Commons |
+
+To add one, save a logo you have the rights to as `public/media/brands/<brand>.svg` (or `.png`/`.webp`); the file name is the brand in lower case with spaces as dashes, for example `petron.svg`, `flying-v.svg`, `petro-gazz.svg`. Logos are trademarks of their owners.
+
+## News thumbnails
+
+Each headline shows its own picture when one can be found: from the feed itself (RSS media tags, GDELT's social image, GNews/NewsData image fields) or, for direct publisher links, the article page's `og:image`. Google News links can't be followed to the article without a browser, so those items fall back to `newsFallbackImage` (lead story only). Direct feeds from Inquirer, Philstar, GMA, Rappler, Manila Bulletin and BusinessWorld are read first, so when the same story appears twice the version with a picture is kept. Run `node server/cli.js news` to fetch headlines and thumbnails right away.
+
+## Map styles
+
+The Trip Planner map has a Street | Satellite toggle (Street is the default). Street is OpenStreetMap; Satellite is Esri World Imagery with Esri's place-name labels. Attribution for both shows on the map.
 
 ## Illustrations
 

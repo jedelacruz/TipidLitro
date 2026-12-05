@@ -20,6 +20,16 @@ export async function render(root) {
     pageHeader({ title: 'Fuel news', subtitle: 'Why are prices moving? Oil supply, conflict, taxes and the peso, refreshed every hour.', help: HELP }),
     summary, h('div', { style: { margin: '4px 0 8px' } }, chips), list);
 
+  // The article's own picture (from its feed or its page). If it fails to load, the lead story falls back
+  // to your news image and the others just drop the picture.
+  function thumb(src, lead) {
+    const box = h('div', { class: 'media thumb', style: { aspectRatio: '16 / 9' } });
+    const img = h('img', { src, alt: '', loading: lead ? 'eager' : 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' });
+    img.addEventListener('error', () => { if (lead) box.replaceWith(mediaImg('newsFallbackImage', { className: 'thumb' })); else box.remove(); });
+    box.append(img);
+    return box;
+  }
+
   async function load() {
     clear(list).append(loading());
     try {
@@ -39,7 +49,7 @@ export async function render(root) {
       d.items.forEach((n, idx) => {
         const [sym, label] = DIR[n.direction] || DIR.neutral;
         list.append(h('article', { class: 'card news-item' },
-          idx === 0 ? mediaImg('newsFallbackImage', { className: 'thumb' }) : null,
+          n.image_url ? thumb(n.image_url, idx === 0) : idx === 0 ? mediaImg('newsFallbackImage', { className: 'thumb' }) : null,
           h('a', { class: 'title', href: /^https?:\/\//i.test(n.url) ? n.url : undefined, target: '_blank', rel: 'noopener noreferrer' }, n.title),
           n.summary && n.summary !== n.title ? h('p', { class: 'muted', style: { fontSize: 'var(--fs-sm)', margin: 0 } }, n.summary.slice(0, 180)) : null,
           h('div', { class: 'meta' }, h('span', null, n.source || n.provider), h('span', null, '·'), h('span', null, fmt.ago(n.published_at)),

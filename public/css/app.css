@@ -520,8 +520,13 @@ details.more[open] summary::before { transform: rotate(45deg); }
 .leaflet-control-attribution { background: color-mix(in srgb, var(--card) 88%, transparent) !important; color: var(--muted) !important; font-size: 11px; }
 .leaflet-control-attribution a { color: var(--brand-strong) !important; }
 /* Map tiles: muted in light mode, inverted to a dark basemap in dark mode (OpenStreetMap tiles; see design-plan) */
-.leaflet-tile-pane { filter: grayscale(.85) contrast(.95) brightness(1.03); }
-:root[data-theme="dark"] .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) grayscale(.75) brightness(.82) contrast(.92); }
+.street-tiles { filter: grayscale(.85) contrast(.95) brightness(1.03); }
+:root[data-theme="dark"] .street-tiles { filter: invert(1) hue-rotate(180deg) grayscale(.75) brightness(.82) contrast(.92); }
+/* Street | Satellite toggle on the planner map */
+.leaflet-control.seg.map-layers { margin: 12px 12px 0 0; background: var(--bg); box-shadow: var(--neu-raise-sm); border: 1px solid var(--line); }
+.map-layers button { min-height: 36px; padding: 6px 14px; }
+.map-layers svg.i { width: 16px; height: 16px; }
+@media (max-width: 560px) { .map-layers button { padding: 6px 10px; } }
 .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--card); color: var(--text); box-shadow: var(--float); border-radius: 14px; }
 .leaflet-tooltip { background: var(--card); color: var(--text); border: 1px solid var(--hairline); box-shadow: var(--float); font-family: var(--font); }
 .route-draw { animation: draw-line 900ms var(--ease-in-out) both; }
@@ -1184,3 +1189,20 @@ body[data-route="signin"], body[data-route="signup"] { padding-bottom: 0; }
 .sec-head h2 { margin-bottom: 8px; }
 .sec-head .peek { position: static; flex: none; width: 84px; height: 84px; margin-bottom: -4px; }
 @media (max-width: 560px) { .sec-head .peek { width: 64px; height: 64px; } }
+/* How it works: art centered, and each drawing moves (route flows, wheels turn, receipt floats) */
+.step { text-align: center; display: flex; flex-direction: column; align-items: center; }
+.step .ill { margin: 0 auto 14px; max-width: 220px; }
+.step .ill.anim svg { animation: bob 4.5s var(--ease-in-out) infinite; }
+.anim .route-dash { animation: dash-flow 1.1s linear infinite; }
+@keyframes dash-flow { to { stroke-dashoffset: -18; } }
+/* Landing: cards, steps, trust lines and FAQ rows appear one by one as they scroll into view */
+.reveal-item { opacity: 0; transform: translateY(28px) scale(.98); transition: opacity 520ms var(--ease-out), transform 680ms var(--ease-out); transition-delay: calc(var(--i, 0) * 90ms); }
+.reveal-item.in { opacity: 1; transform: none; }
+.feat.reveal-item.in:active { transform: scale(.98); }
+@media (prefers-reduced-motion: reduce) { .reveal-item { opacity: 1 !important; transform: none !important; transition: none !important; } }
+/* Phone planner: the map-style toggle sits below the floating Ask Litro button */
+@media (max-width: 899px) { body.route-plan .leaflet-control.seg.map-layers { margin-top: 74px; } }
+/* Brand logos (when a free logo file exists): white tile, logo contained */
+.brand-badge:has(img) { background: #FFFFFF !important; border: 1px solid var(--hairline); padding: 3px; }
+.price-pin .pp .bb.logo { background: #FFFFFF; padding: 1px; }
+.price-pin .pp .bb.logo img { width: 100%; height: 100%; object-fit: contain; display: block; }

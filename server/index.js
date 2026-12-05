@@ -21,7 +21,8 @@ app.use((_req, res, next) => {
   res.setHeader('Permissions-Policy', 'geolocation=(self), camera=(), microphone=()');
   res.setHeader('Content-Security-Policy', [
     "default-src 'self'",
-    "img-src 'self' data: https://tile.openstreetmap.org https://*.tile.openstreetmap.org",
+    // https: images: news thumbnails come from each publisher's site; map tiles from OSM and Esri.
+    "img-src 'self' data: https:",
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     "connect-src 'self'",

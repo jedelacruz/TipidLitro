@@ -35,6 +35,7 @@ export async function render(root) {
       section({ title: 'Words you will see', icon: 'news' }, h('dl', { class: 'glossary', style: { margin: 0 } }, Object.entries(GLOSSARY).filter(([k]) => !ADMIN_TERMS.includes(k)).map(([, [t, d]]) => [h('dt', null, t), h('dd', null, d)])))),
     h('div', { class: 'card', style: { marginBottom: '16px' } }, h('h3', { style: { marginTop: 0 } }, 'Who made this'),
       h('div', { class: `grid ${hasMedia('aboutTeamPhoto') ? 'cols-2' : ''}`, style: { alignItems: 'center' } }, hasMedia('aboutTeamPhoto') ? mediaImg('aboutTeamPhoto') : null,
+        h('p', { class: 'muted', style: { margin: 0 } }, 'Station logos: the PTT, Shell and TotalEnergies logos are public-domain files and the SEAOIL logo is by CathySioson (CC BY-SA 4.0), all via Wikimedia Commons. Logos are trademarks of their owners; brands without a free logo show their initials.'),
         h('p', { class: 'muted', style: { margin: 0 } }, 'TipidLitro was built for INTE 301 (Smart Cities and Sustainable Transportation) to support SDG 11: knowing what a trip really costs helps people budget, carpool and choose cheaper routes and stations.'))),
     h('h2', { style: { margin: '8px 0 12px' } }, 'Under the hood'),
     h('div', { class: 'card' },

@@ -55,33 +55,33 @@ export async function render(root) {
         h('div', { class: 'hero-mascot' }, mascot('wave', { size: 220, className: 'wave-rock pop-in' })))));
 
   const head = (title, mood) => h('div', { class: 'sec-head' }, splitWords(h('h2', null, title)), mood ? mascot(mood, { size: 92, className: 'peek' }) : null);
-  const features = h('section', { class: 'lp-sec reveal-once' },
+  const features = h('section', { class: 'lp-sec' },
     head('Everything you check before a fill-up', 'thinking'),
     h('p', { class: 'lead' }, 'Six tools that use the same official prices, so the numbers agree everywhere in the app.'),
-    h('div', { class: 'feat-grid' }, FEATURES.map(([route, ico, title, text, shot, cta]) => h('a', {
-      class: 'feat', href: route === 'chat' ? '#/plan' : `#/${route}`,
+    h('div', { class: 'feat-grid' }, FEATURES.map(([route, ico, title, text, shot, cta], i) => h('a', {
+      class: 'feat reveal-item', style: { '--i': i % 3 }, href: route === 'chat' ? '#/plan' : `#/${route}`,
       onClick: route === 'chat' ? (e) => { e.preventDefault(); document.querySelector('.chat-fab')?.click(); } : undefined,
     }, h('span', { class: 'fi' }, icon(ico)), h('h3', null, title), h('p', null, text), mediaImg(shot, { className: 'shot' }), h('span', { class: 'go' }, cta)))));
 
-  const steps = h('section', { class: 'lp-sec reveal-once' },
+  const steps = h('section', { class: 'lp-sec' },
     head('How it works', 'idle'),
     h('p', { class: 'lead' }, 'Three steps, about a minute. Change anything after and the cost updates on its own.'),
-    h('div', { class: 'steps' }, STEPS.map(([ill, title, text], i) => h('div', { class: 'step' },
+    h('div', { class: 'steps' }, STEPS.map(([ill, title, text], i) => h('div', { class: 'step reveal-item', style: { '--i': i } },
       illustration(ill, { animate: true }), h('span', { class: 'n' }, String(i + 1)), h('h3', null, title), h('p', null, text)))));
 
   const checked = h('p', null, 'New DOE reports usually show up here within 1–2 hours of posting.');
-  const trust = h('section', { class: 'lp-sec reveal-once' },
+  const trust = h('section', { class: 'lp-sec' },
     head('Prices you can trust', 'happy'),
     h('p', { class: 'lead' }, 'TipidLitro doesn\'t guess pump prices. It reads DOE\'s own reports and tells you which week and which area it used.'),
     h('div', { class: 'trust' },
-      h('ul', { class: 'trust-list' }, TRUST.map(([ico, t, d]) => h('li', null, h('span', { class: 'ti' }, icon(ico)), h('div', null, h('b', null, t), h('span', null, d))))),
+      h('ul', { class: 'trust-list' }, TRUST.map(([ico, t, d], i) => h('li', { class: 'reveal-item', style: { '--i': i } }, h('span', { class: 'ti' }, icon(ico)), h('div', null, h('b', null, t), h('span', null, d))))),
       hasMedia('landingVideo') ? h('div', null, mediaVideo('landingVideo'), checked)
-        : h('div', { class: 'status-card' }, mascot('happy', { size: 110, className: 'float' }),
+        : h('div', { class: 'status-card reveal-item', style: { '--i': 2 } }, mascot('happy', { size: 110, className: 'float' }),
           h('div', null, h('b', null, 'Checked against DOE, every hour'), checked, h('a', { class: 'btn small primary', href: '#/prices' }, 'See this week’s prices')))));
 
-  const faq = h('section', { class: 'lp-sec reveal-once faq' },
+  const faq = h('section', { class: 'lp-sec faq' },
     head('Questions people ask', 'thinking'),
-    h('div', null, FAQ.map(([q, a]) => h('details', null, h('summary', null, q), h('p', null, a)))));
+    h('div', null, FAQ.map(([q, a], i) => h('details', { class: 'reveal-item', style: { '--i': i } }, h('summary', null, q), h('p', null, a)))));
 
   root.append(hero, h('div', { class: 'lp' }, strip, features, steps, trust, faq), siteFooter());
 

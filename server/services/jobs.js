@@ -47,7 +47,7 @@ export const JOBS = {
     },
   },
   market: { label: 'Brent crude & USD/PHP', everyMs: 6 * H, run: () => syncMarket().then((r) => ({ items: r.rows, message: r.errors.join('; ') || null })) },
-  news: { label: 'Fuel news headlines', everyMs: 1 * H, run: () => syncNews().then((r) => ({ items: r.inserted, message: `fetched ${r.fetched}, new ${r.inserted}${r.errors.length ? `; ${r.errors.join('; ')}` : ''}` })) },
+  news: { label: 'Fuel news headlines', everyMs: 1 * H, run: () => syncNews().then((r) => ({ items: r.inserted, message: `fetched ${r.fetched}, new ${r.inserted}, images ${r.images ?? 0}${r.errors.length ? `; ${r.errors.join('; ')}` : ''}` })) },
   forecast: {
     label: 'Price adjustment forecast', everyMs: 3 * H,
     run: async () => {

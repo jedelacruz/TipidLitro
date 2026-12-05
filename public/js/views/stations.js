@@ -3,6 +3,7 @@
 // filters (Nearest / Search, fuel and brand dropdowns, radius chips, freshness line), List | Map,
 // results meta, flat StationCards, and a map with PricePins, a PriceRangeBar and a "Plan route" pill.
 import { PRODUCT_LABELS, api, brandBadge, clear, empty, fmt, getLocation, h, icon, modal, openInMenu, skeleton, state, store, toast } from '../lib.js';
+import { brandLogoUrl } from '../media.js';
 import { autocomplete, baseMap } from './planner.js';
 import { pageHeader, tip } from '../ui.js';
 
@@ -186,7 +187,9 @@ export async function render(root) {
       const [bg, fg] = PIN[band(s.price)];
       const b = brandBadge(s.brand, { size: 'sm' });
       const label = s.price != null ? fmt.num(s.price, 2) : s.brand.slice(0, 8);
-      const html = `<span class="pin-drop" style="--i:${Math.min(i, 20)}"><span class="price-pin ${s === best ? 'best' : ''} ${S.selected === s.osmId ? 'on' : ''}" data-id="${String(s.osmId).replace(/[^\w-]/g, '')}" style="--pc:${bg};--pi:${fg}"><span class="pp"><span class="bb" style="background:${b.style.background};color:${b.style.color}">${String(b.textContent || '').replace(/[<>&"]/g, '')}</span>${label.replace(/[<>&"]/g, '')}</span></span></span>`;
+      const logo = brandLogoUrl(s.brand);
+      const bb = logo ? `<span class="bb logo"><img src="${logo.replace(/["<>]/g, '')}" alt=""></span>` : `<span class="bb" style="background:${b.style.background};color:${b.style.color}">${String(b.textContent || '').replace(/[<>&"]/g, '')}</span>`;
+      const html = `<span class="pin-drop" style="--i:${Math.min(i, 20)}"><span class="price-pin ${s === best ? 'best' : ''} ${S.selected === s.osmId ? 'on' : ''}" data-id="${String(s.osmId).replace(/[^\w-]/g, '')}" style="--pc:${bg};--pi:${fg}"><span class="pp">${bb}${label.replace(/[<>&"]/g, '')}</span></span></span>`;
       const m = L.marker([s.lat, s.lng], { title: `${s.name}, ${s.brand}${s.price != null ? `, ${fmt.peso(s.price)} per liter` : ''}`, icon: L.divIcon({ className: '', html, iconSize: [0, 0] }) }).addTo(map);
       m.bindPopup(() => h('div', null, h('b', null, s.name), h('br'), `${s.brand} · ${fmt.num(s.distanceKm, 2)} km`, s.openingHours ? [h('br'), s.openingHours] : null));
       m.on('click', () => select(s.osmId, false));

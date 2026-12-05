@@ -1,6 +1,7 @@
 // Command-line helpers:
 //   node server/cli.js sync      run every sync job once (DOE, market, news, forecast)
 //   node server/cli.js prices    DOE prices only
+//   node server/cli.js news      fetch headlines now and look up thumbnails for recent articles
 //   node server/cli.js backfill [weeks|all]   import older DOE weekly reports (history back to 2017)
 //   node server/cli.js check     test every external integration and print a status table
 //   node server/cli.js admin <email>   promote an existing user to admin
@@ -15,6 +16,7 @@ import { getRoutes } from './integrations/osrm.js';
 import { stationsNear } from './integrations/overpass.js';
 import { addDays, manilaDate } from './lib/util.js';
 import { runJob } from './services/jobs.js';
+import { fillNewsImages } from './integrations/news.js';
 
 const [cmd, arg] = process.argv.slice(2);
 
@@ -44,6 +46,10 @@ async function check() {
 async function main() {
   await initDb();
   if (cmd === 'sync') { for (const j of ['market', 'news', 'doe_latest', 'doe_regional', 'forecast', 'stations']) console.log(j, await runJob(j)); }
+  else if (cmd === 'news') {
+    console.log(await runJob('news'));
+    for (let i = 0; i < 6; i++) { const n = await fillNewsImages(30); console.log(`thumbnails found: ${n}`); if (!n) break; }
+  }
   else if (cmd === 'prices') { console.log(await runJob('doe_latest')); console.log(await runJob('doe_regional')); }
   else if (cmd === 'backfill') {
     const weeks = arg === 'all' ? 'all' : Number(arg) || 52;
@@ -55,7 +61,7 @@ async function main() {
   else if (cmd === 'admin' && arg) {
     const r = await db.run("UPDATE users SET role = 'admin' WHERE email = ?", [arg.toLowerCase()]);
     console.log(r.changes ? `${arg} is now an admin.` : `No user with email ${arg}.`);
-  } else console.log('Usage: node server/cli.js sync | prices | backfill [weeks|all] | check | admin <email>');
+  } else console.log('Usage: node server/cli.js sync | prices | news | backfill [weeks|all] | check | admin <email>');
   await closeDb();
 }
 

@@ -165,6 +165,7 @@ export function schemaStatements(dialect) {
       `provider ${T.str(30)} NOT NULL`,
       `published_at ${T.ts} NOT NULL`,
       `fetched_at ${T.ts} NOT NULL`,
+      `image_url ${T.text} NULL`,
     ]),
     table('market_series', [
       `id ${T.id}`,
@@ -278,5 +279,7 @@ export function columnMigrations(dialect) {
   const int = dialect === 'mysql' ? 'INT' : 'INTEGER';
   return [
     ['SELECT plate_digit FROM user_vehicles LIMIT 1', `ALTER TABLE user_vehicles ADD COLUMN plate_digit ${int} NULL`],
+    // News thumbnails: the feed's image, or the article page's og:image ('' = looked, none found).
+    ['SELECT image_url FROM news_articles LIMIT 1', 'ALTER TABLE news_articles ADD COLUMN image_url TEXT NULL'],
   ];
 }

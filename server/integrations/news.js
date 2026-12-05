@@ -20,6 +20,9 @@ const OUTLET_FEEDS = [
   ['Philstar', 'https://www.philstar.com/rss/business'],
   ['GMA News', 'https://data.gmanetwork.com/gno/rss/money/feed.xml'],
   ['Rappler', 'https://www.rappler.com/business/feed/'],
+  ['Manila Bulletin', 'https://mb.com.ph/rss/business'],
+  ['BusinessWorld', 'https://bworldonline.com/feed/'],
+  ['BusinessWorld', 'https://bworldonline.com/economy/feed/'],
 ];
 const RELEVANT = /\b(fuel|oil|gasoline|gas prices?|diesel|kerosene|lpg|petrol|petroleum|crude|brent|wti|opec|pump|rollback|excise|peso|forex|exchange rate|pantawid|tanker|refiner\w*)\b/i;
 
@@ -48,6 +51,24 @@ export function classify(title) {
 
 const xml = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@_', textNodeName: '#text' });
 const text = (v) => (v == null ? '' : typeof v === 'object' ? (v['#text'] ?? '') : String(v));
+/** A usable image URL (plain http/https, reasonable length) or null. */
+const imageUrl = (u) => {
+  const s = String(u || '').trim().replace(/&amp;/g, '&');
+  return /^https?:\/\/[^\s"'<>]+$/i.test(s) && s.length < 1000 ? s : null;
+};
+/** The picture an RSS/Atom item carries: media:content, media:thumbnail, an image enclosure, or the first <img> in its HTML. */
+function rssImage(it) {
+  const first = (v) => (Array.isArray(v) ? v[0] : v);
+  const media = first(it['media:content']) || first(it['media:group']?.['media:content']);
+  if (media?.['@_url'] && (!media['@_medium'] || media['@_medium'] === 'image') && !/\.(mp4|mp3|webm)(\?|$)/i.test(media['@_url'])) return imageUrl(media['@_url']);
+  const thumb = first(it['media:thumbnail']);
+  if (thumb?.['@_url']) return imageUrl(thumb['@_url']);
+  const enc = first(it.enclosure);
+  if (enc?.['@_url'] && (/^image\//.test(enc['@_type'] || '') || /\.(jpe?g|png|webp|gif)(\?|$)/i.test(enc['@_url']))) return imageUrl(enc['@_url']);
+  const html = text(it['content:encoded']) + text(it.description);
+  const m = html.match(/<img[^>]+src=["']([^"']+)["']/i);
+  return m ? imageUrl(m[1]) : null;
+}
 const stripHtml = (s) => text(s).replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim();
 
 function parseRss(body, provider, defaultSource) {
@@ -59,7 +80,7 @@ function parseRss(body, provider, defaultSource) {
     if (source && title.endsWith(` - ${source}`)) title = title.slice(0, -(source.length + 3));
     const link = text(it.link?.['@_href'] ?? it.link);
     const pub = new Date(text(it.pubDate || it.published || it.updated));
-    return { title, url: link, source, summary: stripHtml(it.description || it.summary).slice(0, 400), publishedAt: Number.isNaN(+pub) ? new Date() : pub, provider };
+    return { title, url: link, source, summary: stripHtml(it.description || it.summary).slice(0, 400), publishedAt: Number.isNaN(+pub) ? new Date() : pub, provider, image: rssImage(it) };
   }).filter((a) => a.title && a.url);
 }
 
@@ -90,7 +111,7 @@ async function fromGdelt() {
   return (d.articles || []).filter((a) => !a.language || a.language === 'English').map((a) => {
     const s = a.seendate || '';
     const iso = s.length >= 15 ? `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}T${s.slice(9, 11)}:${s.slice(11, 13)}:${s.slice(13, 15)}Z` : null;
-    return { title: a.title, url: a.url, source: a.domain, summary: '', publishedAt: iso ? new Date(iso) : new Date(), provider: 'gdelt' };
+    return { title: a.title, url: a.url, source: a.domain, summary: '', publishedAt: iso ? new Date(iso) : new Date(), provider: 'gdelt', image: imageUrl(a.socialimage) };
   });
 }
 
@@ -98,22 +119,24 @@ async function fromGNews() {
   if (!config.keys.gnews) return [];
   const url = `https://gnews.io/api/v4/search?q=${encodeURIComponent('fuel OR oil OR diesel OR gasoline')}&country=ph&lang=en&max=25&apikey=${config.keys.gnews}`;
   const d = await request('gnews', url, { timeout: 15000 });
-  return (d.articles || []).map((a) => ({ title: a.title, url: a.url, source: a.source?.name, summary: a.description || '', publishedAt: new Date(a.publishedAt), provider: 'gnews' }));
+  return (d.articles || []).map((a) => ({ title: a.title, url: a.url, source: a.source?.name, summary: a.description || '', publishedAt: new Date(a.publishedAt), provider: 'gnews', image: imageUrl(a.image) }));
 }
 
 async function fromNewsData() {
   if (!config.keys.newsdata) return [];
   const url = `https://newsdata.io/api/1/latest?apikey=${config.keys.newsdata}&q=${encodeURIComponent('fuel OR oil OR diesel OR gasoline')}&country=ph&language=en`;
   const d = await request('newsdata', url, { timeout: 15000 });
-  return (d.results || []).map((a) => ({ title: a.title, url: a.link, source: a.source_name || a.source_id, summary: a.description || '', publishedAt: new Date(`${a.pubDate}Z`), provider: 'newsdata' }));
+  return (d.results || []).map((a) => ({ title: a.title, url: a.link, source: a.source_name || a.source_id, summary: a.description || '', publishedAt: new Date(`${a.pubDate}Z`), provider: 'newsdata', image: imageUrl(a.image_url) }));
 }
 
 const titleKey = (t) => sha1(t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 120));
 
 /** Job: pull every source, dedupe by URL and by normalized title, classify, store. */
 export async function syncNews() {
-  const results = await Promise.allSettled([fromGoogleNews(), fromOutlets(), fromGdelt(), fromGNews(), fromNewsData()]);
-  const names = ['google-news', 'rss', 'gdelt', 'gnews', 'newsdata'];
+  // Direct publisher sources first: when the same headline also comes through Google News, the direct
+  // link (which leads to the article and its picture) is the one that gets stored.
+  const results = await Promise.allSettled([fromOutlets(), fromGdelt(), fromGNews(), fromNewsData(), fromGoogleNews()]);
+  const names = ['rss', 'gdelt', 'gnews', 'newsdata', 'google-news'];
   const errors = results.map((r, i) => (r.status === 'rejected' ? `${names[i]}: ${r.reason.message}` : null)).filter(Boolean);
   const all = results.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
   let inserted = 0;
@@ -131,18 +154,47 @@ export async function syncNews() {
     const pub = a.publishedAt > new Date() ? new Date() : a.publishedAt;
     const r = await db.insertIgnore('news_articles', {
       url_hash: sha1(a.url), title_hash: th, url: a.url, title: a.title.slice(0, 390), source: a.source?.slice(0, 150) || null,
-      summary: a.summary || null, categories: categories.join(','), direction, provider: a.provider, published_at: nowSql(pub), fetched_at: nowSql(),
+      summary: a.summary || null, categories: categories.join(','), direction, provider: a.provider, published_at: nowSql(pub), fetched_at: nowSql(), image_url: a.image || null,
     });
     inserted += r.changes;
   }
   if (!all.length && errors.length) throw new Error(errors.join('; '));
-  return { fetched: all.length, inserted, errors };
+  const images = await fillNewsImages().catch(() => 0);
+  return { fetched: all.length, inserted, images, errors };
+}
+
+/**
+ * Thumbnails for articles whose feed had no picture: read the article page's og:image / twitter:image
+ * (a few per run, newest first). Stores '' when there is none so the page isn't fetched again.
+ */
+export async function fillNewsImages(limit = 24) {
+  const rows = await db.all("SELECT id, url FROM news_articles WHERE image_url IS NULL AND published_at >= ? ORDER BY published_at DESC LIMIT ?", [nowSql(new Date(Date.now() - 14 * 86400000)), limit]);
+  let found = 0;
+  const one = async (r) => {
+    let img = '';
+    try {
+      const html = (await request('news-images', r.url, { as: 'text', timeout: 9000, retries: 0, headers: { Accept: 'text/html' } })).slice(0, 400000);
+      const meta = (name) => {
+        const re = new RegExp(`<meta[^>]+(?:property|name)=["']${name}["'][^>]*>`, 'i');
+        const tag = html.match(re)?.[0];
+        return tag?.match(/content=["']([^"']+)["']/i)?.[1] || null;
+      };
+      const raw = meta('og:image') || meta('og:image:url') || meta('twitter:image') || meta('twitter:image:src');
+      const abs = raw ? new URL(raw.replace(/&amp;/g, '&'), r.url).href : null;
+      // Google News pages only carry Google's own logo; skip those.
+      img = abs && !/(googleusercontent|gstatic|google\.com)\//i.test(abs) ? imageUrl(abs) || '' : '';
+    } catch { img = ''; }
+    if (img) found++;
+    await db.run('UPDATE news_articles SET image_url = ? WHERE id = ?', [img, r.id]);
+  };
+  for (let i = 0; i < rows.length; i += 4) await Promise.all(rows.slice(i, i + 4).map(one));
+  return found;
 }
 
 export async function latestNews({ category, limit = 40, days = 14 } = {}) {
   const since = nowSql(new Date(Date.now() - days * 86400000));
   const params = [since];
-  let sql = 'SELECT id, url, title, source, summary, categories, direction, provider, published_at FROM news_articles WHERE published_at >= ?';
+  let sql = 'SELECT id, url, title, source, summary, categories, direction, provider, published_at, image_url FROM news_articles WHERE published_at >= ?';
   if (category && NEWS_CATEGORIES[category]) { sql += ' AND categories LIKE ?'; params.push(`%${category}%`); }
   sql += ' ORDER BY published_at DESC LIMIT ?';
   params.push(Math.min(+limit || 40, 200));
