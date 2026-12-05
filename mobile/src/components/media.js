@@ -110,7 +110,8 @@ function VideoInner({ m, slot, style }) {
   const poster = m.poster && MEDIA[m.poster]?.source ? <MediaImage slot={m.poster} style={StyleSheet.absoluteFill} /> : <Placeholder slot={m.fallback || slot} ratio={m.ratio} style={StyleSheet.absoluteFill} />;
   return (
     <View style={[{ width: '100%', aspectRatio: m.ratio, borderRadius: RADII.md, overflow: 'hidden', backgroundColor: t.well }, style]}>
-      {!failed ? <VideoView player={player} style={StyleSheet.absoluteFill} nativeControls={!m.decorative} contentFit="cover" onFirstFrameRender={() => setFirstFrame(true)} accessibilityLabel={m.alt || undefined} /> : null}
+      {/* Decorative videos are a silent loop: no controls, and taps pass through (nothing to pause or open). */}
+      {!failed ? <View style={StyleSheet.absoluteFill} pointerEvents={m.decorative ? 'none' : 'auto'}><VideoView player={player} style={StyleSheet.absoluteFill} nativeControls={!m.decorative} allowsPictureInPicture={!m.decorative} fullscreenOptions={{ enable: !m.decorative }} contentFit="cover" onFirstFrameRender={() => setFirstFrame(true)} accessibilityLabel={m.alt || undefined} /></View> : null}
       {!firstFrame || failed ? <View style={StyleSheet.absoluteFill} pointerEvents="none">{poster}</View> : null}
       {m.decorative && reduce && !started && !failed ? (
         <Pressable accessibilityRole="button" accessibilityLabel="Play video" onPress={() => { setStarted(true); player.play(); }}

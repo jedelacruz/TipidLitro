@@ -19,7 +19,7 @@ const VID_EXT = ['mp4', 'webm'];
 export const MEDIA = {
   heroPhoto: { kind: 'photo', file: 'photos/hero-photo', ratio: 16 / 9, alt: 'A rider and a jeepney on a sunny Philippine road', where: 'Trip Planner welcome card' },
   heroVideo: { kind: 'video', file: 'videos/hero-video', ratio: 16 / 9, poster: 'heroPhoto', fallback: 'heroPhoto', decorative: true, alt: '', where: 'Trip Planner welcome card (replaces the photo when present)' },
-  onboardingVideo: { kind: 'video', file: 'videos/onboarding-video', ratio: 16 / 9, poster: 'onboardingPoster', decorative: false, alt: 'How to plan a trip with TipidLitro (1-minute video)', where: 'Help → Take the tour' },
+  onboardingVideo: { kind: 'video', file: 'videos/onboarding-video', ratio: 16 / 9, poster: 'onboardingPoster', decorative: true, alt: 'How to plan a trip with TipidLitro', where: 'Help → Take the tour' },
   onboardingPoster: { kind: 'photo', file: 'photos/onboarding-poster', ratio: 16 / 9, alt: '', where: 'Poster for the onboarding video' },
   aboutTeamPhoto: { kind: 'photo', file: 'photos/about-team-photo', ratio: 3 / 2, alt: 'The TipidLitro team', where: 'Help → Who made this' },
   pricesBanner: { kind: 'photo', file: 'photos/prices-banner', ratio: 4, alt: '', where: 'Fuel Prices header' },
@@ -142,7 +142,8 @@ export function mediaVideo(slot, { className = '', eager = false } = {}) {
     if (!src) return; // no video yet: keep the poster/placeholder
     const video = h('video', { playsinline: true, preload: 'none', poster: posterSrc(), 'aria-label': m.alt || undefined });
     video.muted = !!m.decorative;
-    if (m.decorative) { video.loop = true; video.setAttribute('aria-hidden', 'true'); } else video.controls = true;
+    // Decorative: a silent loop with nothing to click (no controls, picture-in-picture or casting).
+    if (m.decorative) { video.loop = true; video.autoplay = true; video.disablePictureInPicture = true; video.setAttribute('disablepictureinpicture', ''); video.setAttribute('disableremoteplayback', ''); video.setAttribute('aria-hidden', 'true'); video.tabIndex = -1; } else video.controls = true;
     const start = () => {
       video.src = src;
       posterImg.replaceWith(video);

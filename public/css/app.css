@@ -763,6 +763,7 @@ table.data td.left, table.data th.left { text-align: left; }
 .mascot { display: inline-block; flex: none; object-fit: contain; aspect-ratio: 1; }
 .media { position: relative; display: block; width: 100%; overflow: hidden; border-radius: var(--r-md); background: var(--well); }
 .media > img, .media > video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.media > video:not([controls]) { pointer-events: none; } /* a silent loop: nothing to click, pause or open */
 .media .play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 60px; height: 60px; border-radius: 999px; border: 1px solid var(--brand-edge); background: var(--brand); color: var(--brand-ink); display: grid; place-items: center; cursor: pointer; }
 .media .play:active { transform: translate(-50%, -50%) scale(.95); }
 .banner { aspect-ratio: 4 / 1; max-height: 160px; border-radius: var(--r-lg); margin-bottom: var(--sp-5); }
