@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "pulsing-dot",
+        "value": "*",
+        "files": [
+          "public/index.html"
+        ],
+        "createdAt": "2026-12-02T15:31:39.292Z",
+        "reason": "chat typing indicator (.typing) only animates while the assistant is generating a reply: genuinely live state"
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "public/index.html"
+        ],
+        "createdAt": "2026-12-02T15:31:47.420Z",
+        "reason": "user's brief specifies a warm cream/sand base; direction approved in docs/design-plan.md (sand #F1E7DA token)"
+      }
+    ]
+  }
+}
