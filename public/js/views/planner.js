@@ -1,7 +1,7 @@
 // Trip Planner: where → vehicle → (optional extras) → a plain-language peso answer,
 // with details (breakdown, history, elevation, weather, comparison) one tab away.
 import { PRODUCT_LABELS, alertBox, api, brandHex, chartCaption, clear, countUp, debounce, downloadGpx, dropdown, empty, fmt, fuelLoader, getLocation, h, icon, loading, makeChart, modal, on, openInMenu, setQuery, skeleton, state, store, themeColors, toast, vehicleIcon, vehicleIconName, vendorsReady } from '../lib.js';
-import { MASCOT_NAME, mascot, mediaVideo } from '../media.js';
+import { MASCOT_NAME, hasMedia, mascot, mediaReady, mediaVideo } from '../media.js';
 import { helpButton, startTour, tabBar, term, tip } from '../ui.js';
 
 const CATEGORY_GROUPS = [
@@ -188,9 +188,10 @@ export async function render(root, params) {
       h('div', { class: 'row' }, h('div', { style: { flex: 1 } }, budgetIn), h('button', { class: 'btn', type: 'button', onClick: () => budgetRange() }, 'Show reach')),
       rangeOut));
 
+  // The welcome card shows your hero video/photo only once you add one (see docs/MEDIA.md). It is added
+  // when the media list arrives, so the map never waits for it.
   const welcome = h('div', { class: 'card welcome' },
-    mediaVideo('heroVideo', { eager: true }),
-    h('div', { class: 'row', style: { flexWrap: 'nowrap', gap: '12px', marginBottom: '6px' } }, mascot('wave', { size: 52 }),
+    h('div', { class: 'row', style: { flexWrap: 'nowrap', gap: '12px', marginBottom: '6px' } }, mascot('wave', { size: 72, className: 'wave-rock' }),
       h('h3', { style: { margin: 0 } }, 'Welcome to TipidLitro')),
     h('p', { class: 'muted', style: { margin: 0 } }, 'See how much fuel your trip will cost, based on this week\'s official DOE pump prices.'),
     h('ol', null, h('li', null, 'Type where you are starting from, or tap ', icon('locate'), ' to use your location'), h('li', null, 'Type where you are going'), h('li', null, 'Pick your vehicle and press ', h('b', null, 'Calculate cost'))),
@@ -198,6 +199,7 @@ export async function render(root, params) {
       h('button', { class: 'btn small primary', type: 'button', onClick: () => { dismissWelcome(); runTour(); } }, 'Show me around'),
       h('button', { class: 'btn small', type: 'button', onClick: dismissWelcome }, 'Got it')));
   function dismissWelcome() { store.set('welcomed', true); welcome.remove(); }
+  mediaReady.then(() => { if (hasMedia('heroVideo') || hasMedia('heroPhoto')) welcome.prepend(mediaVideo('heroVideo', { eager: true })); });
 
   const mapEl = h('div', { id: 'map' });
   const mapWrap = h('section', { class: 'map-wrap' }, mapEl, h('div', { class: 'map-hint' }, 'Tip: drag the A/B pins to fine-tune'));
@@ -573,7 +575,7 @@ export async function render(root, params) {
   // ---------------------------------------------------------- results
   function skeletonResult() {
     return h('div', { class: 'skel-card', role: 'status', 'aria-label': `${MASCOT_NAME} is working out your trip cost` },
-      h('div', { class: 'pump' }, fuelLoader('Finding routes and checking prices, hills and weather…'), skeleton('64%', 48),
+      h('div', { class: 'pump' }, mascot('thinking', { size: 76, className: 'dial-mascot float' }), fuelLoader('Finding routes and checking prices, hills and weather…'), skeleton('64%', 48),
         h('div', { class: 'dial-stats' }, [0, 1, 2, 3].map(() => h('div', null, skeleton('55%', 10), h('div', { style: { height: '8px' } }), skeleton('80%', 16))))),
       h('div', { class: 'card stack', style: { gap: '10px' } }, skeleton('100%', 54), skeleton('100%', 14), skeleton('82%', 14)));
   }
@@ -611,6 +613,7 @@ export async function render(root, params) {
     const card = h('div', { class: `result-card ${firstReveal ? 'reveal' : ''}` },
       // ResultDial: the raised card on the base color; the peso total counts up when it first appears
       h('div', { class: 'pump' },
+        firstReveal ? mascot(R.routes.length > 1 && r === R.routes[R.recommendedIndex] ? 'celebrate' : 'happy', { size: 84, className: 'dial-mascot pop-in' }) : mascot('happy', { size: 84, className: 'dial-mascot' }),
         h('p', { class: 'route-label' }, `${R.points[0].label || 'Start'} to ${R.points[R.points.length - 1].label || 'Destination'}`),
         h('span', { class: 'big' }, h('span', { class: 'peso', 'aria-hidden': 'true' }, '₱'), amt, h('span', { class: 'sr-only' }, `${fmt.peso(r.totalCost)} ${what}`)),
         h('span', { class: 'what' }, what),

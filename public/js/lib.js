@@ -150,12 +150,12 @@ export function modal(title, body, actions = []) {
 }
 
 /** Loading state: the mascot "thinking" next to a short line (no spinner). */
-export const loading = (text = 'Loading…') => h('div', { class: 'loading', role: 'status' }, mascot('thinking', { size: 48 }), h('span', null, text));
+export const loading = (text = 'Loading…') => h('div', { class: 'loading', role: 'status' }, mascot('thinking', { size: 56, className: 'float' }), h('span', null, text));
 /** Skeleton block for content that is on its way. */
 export const skeleton = (width = '100%', height = 16) => h('div', { class: 'skeleton', style: { width, height: `${height}px` }, 'aria-hidden': 'true' });
 
 /** Illustrations live in public/illustrations/<name>.svg and are inlined so they follow the theme. */
-export const ILLUSTRATIONS = new Set(['landing-hero', 'auth-panel', 'not-found', 'promo-adjust', 'splash-mark', 'planner-hero', 'empty-trips', 'empty-garage', 'empty-alerts', 'empty-stations', 'empty-news', 'empty-prices', 'error', 'offline', 'locked', 'tour-where', 'tour-vehicle', 'tour-result', 'tour-more', 'watch-hike', 'watch-rollback', 'help']);
+export const ILLUSTRATIONS = new Set(['landing-hero', 'not-found', 'promo-adjust', 'splash-mark', 'planner-hero', 'empty-trips', 'empty-garage', 'empty-alerts', 'empty-stations', 'empty-news', 'empty-prices', 'error', 'offline', 'locked', 'tour-where', 'tour-vehicle', 'tour-result', 'tour-more', 'watch-hike', 'watch-rollback', 'help']);
 const svgCache = new Map();
 function inlineSvg(url, box) {
   if (!svgCache.has(url)) svgCache.set(url, fetch(url).then((r) => (r.ok ? r.text() : '')).catch(() => ''));
@@ -228,9 +228,36 @@ export function vehicleIconName({ slug = '', category, fuel }) {
  * Empty state: illustration, title, one line of guidance, optional action.
  * ill: an illustration name from ILLUSTRATIONS. opts.mascot adds the mascot (e.g. 'idle').
  */
+// Which mascot fits each empty / error state (the mascot replaces the drawing there).
+const EMPTY_MOOD = { error: 'worried', offline: 'worried', 'not-found': 'worried', locked: 'thinking', 'empty-trips': 'idle', 'empty-garage': 'idle', 'empty-alerts': 'idle', 'empty-stations': 'thinking', 'empty-news': 'idle', 'empty-prices': 'thinking', 'planner-hero': 'wave' };
 export function empty(ill, title, text, action, opts = {}) {
-  const art = ILLUSTRATIONS.has(ill) ? illustration(ill, { animate: true }) : null;
-  return h('div', { class: 'empty' }, art, opts.mascot ? mascot(opts.mascot, { size: 56 }) : null, h('h3', null, title), text ? h('p', null, text) : null, action || null);
+  const mood = opts.mascot || EMPTY_MOOD[ill];
+  const art = mood ? mascot(mood, { size: 132, className: 'float pop-in' }) : ILLUSTRATIONS.has(ill) ? illustration(ill, { animate: true }) : null;
+  return h('div', { class: 'empty' }, art, h('h3', null, title), text ? h('p', null, text) : null, action || null);
+}
+
+/** Wrap each word of a heading in a span so it can rise in word by word (class "split"). */
+export function splitWords(el) {
+  if (!el || el.dataset.split) return el;
+  el.dataset.split = '1';
+  el.setAttribute('aria-label', el.textContent.trim());
+  const words = [];
+  for (const node of [...el.childNodes]) {
+    if (node.nodeType !== 3) { words.push(node); continue; }
+    node.textContent.split(/(\s+)/).forEach((part) => { if (part) words.push(/^\s+$/.test(part) ? document.createTextNode(part) : part); });
+  }
+  let i = 0;
+  el.replaceChildren(...words.map((w) => (typeof w === 'string' ? h('span', { class: 'w', 'aria-hidden': 'true', style: { '--i': i++ } }, w) : w)));
+  el.classList.add('split');
+  return el;
+}
+/** Reveal-on-scroll, once: .split headings, .reveal-once sections and .peek mascots get .in when they enter. */
+export function revealIn(root) {
+  const els = root.querySelectorAll('.split:not(.in), .reveal-once:not(.in), .peek:not(.in)');
+  if (!els.length) return;
+  if (!('IntersectionObserver' in window) || matchMedia('(prefers-reduced-motion: reduce)').matches) { els.forEach((e) => e.classList.add('in')); return; }
+  const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' });
+  els.forEach((e) => io.observe(e));
 }
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;

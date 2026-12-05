@@ -33,12 +33,12 @@ export const MEDIA = {
   landingPhoneScreen3: { kind: 'photo', file: 'photos/landing-phone-screen-3', ratio: 9 / 19, alt: 'TipidLitro Price Watch on a phone', where: 'Landing (spare phone screenshot)' },
   landingVideo: { kind: 'video', file: 'videos/landing-video', ratio: 16 / 9, poster: 'landingVideoPoster', decorative: false, alt: 'TipidLitro in one minute', where: 'Landing "See it work" section' },
   landingVideoPoster: { kind: 'photo', file: 'photos/landing-video-poster', ratio: 16 / 9, alt: '', where: 'Poster for the landing video' },
-  featurePlanner: { kind: 'photo', file: 'photos/feature-planner', ratio: 16 / 10, alt: 'Trip Planner screenshot', where: 'Landing feature tile: Trip Planner' },
-  featurePrices: { kind: 'photo', file: 'photos/feature-prices', ratio: 16 / 10, alt: 'Fuel Prices screenshot', where: 'Landing feature tile: Fuel Prices' },
-  featureWatch: { kind: 'photo', file: 'photos/feature-watch', ratio: 16 / 10, alt: 'Price Watch screenshot', where: 'Landing feature tile: Price Watch' },
-  featureStations: { kind: 'photo', file: 'photos/feature-stations', ratio: 16 / 10, alt: 'Stations screenshot', where: 'Landing feature tile: Stations' },
-  featureGarage: { kind: 'photo', file: 'photos/feature-garage', ratio: 16 / 10, alt: 'My Garage screenshot', where: 'Landing feature tile: Garage & alerts' },
-  featureChat: { kind: 'photo', file: 'photos/feature-chat', ratio: 16 / 10, alt: 'Ask Litro chat screenshot', where: 'Landing feature tile: Ask Litro' },
+  featurePlanner: { kind: 'photo', file: 'photos/feature-planner', ratio: 12 / 7, alt: 'Trip Planner screenshot', where: 'Landing feature tile: Trip Planner' },
+  featurePrices: { kind: 'photo', file: 'photos/feature-prices', ratio: 12 / 7, alt: 'Fuel Prices screenshot', where: 'Landing feature tile: Fuel Prices' },
+  featureWatch: { kind: 'photo', file: 'photos/feature-watch', ratio: 12 / 7, alt: 'Price Watch screenshot', where: 'Landing feature tile: Price Watch' },
+  featureStations: { kind: 'photo', file: 'photos/feature-stations', ratio: 12 / 7, alt: 'Stations screenshot', where: 'Landing feature tile: Stations' },
+  featureGarage: { kind: 'photo', file: 'photos/feature-garage', ratio: 12 / 7, alt: 'My Garage screenshot', where: 'Landing feature tile: Garage & alerts' },
+  featureChat: { kind: 'photo', file: 'photos/feature-chat', ratio: 12 / 7, alt: 'Ask Litro chat screenshot', where: 'Landing feature tile: Ask Litro' },
   ogImage: { kind: 'photo', file: 'photos/og-image', ratio: 1200 / 630, alt: '', where: 'Link previews (og:image); also copy it to public/media/photos/og-image.jpg' },
   authPanelImage: { kind: 'photo', file: 'photos/auth-panel-image', ratio: 4 / 5, alt: '', where: 'Sign in / sign up orange panel (replaces the drawn art when present)' },
 };
@@ -163,9 +163,15 @@ export function mediaVideo(slot, { className = '', eager = false } = {}) {
 }
 
 /** Mascot image for a state (decorative: alt=""). size in px. */
+const moverIo = 'IntersectionObserver' in window ? new IntersectionObserver((es) => { for (const e of es) e.target.classList.toggle('paused', !e.isIntersecting); }) : null;
+/**
+ * Mascot image for a state (decorative: alt=""). size in px. className can add motion:
+ * 'float' (gentle bob), 'wave-rock' (rocks like waving), 'pop-in' (springs in once). Looping motion pauses off-screen.
+ */
 export function mascot(state = 'idle', { size = 48, className = '', alt = '' } = {}) {
   const url = () => findFile(`mascot/${state}`, ['png', 'webp', 'svg']) || `/media/placeholders/mascot-${state}.svg`;
-  const img = h('img', { class: `mascot ${className}`, src: url(), alt, width: size, height: size, decoding: 'async', style: { width: `${size}px`, height: `${size}px` } });
+  const img = h('img', { class: `mascot ${className}`, src: url(), alt, width: size, height: size, decoding: 'async', fetchpriority: 'low', style: { width: `${size}px`, height: `${size}px` } });
   if (!manifest) mediaReady.then(() => { img.src = url(); });
+  if (moverIo && /\b(float|wave-rock)\b/.test(className)) moverIo.observe(img);
   return img;
 }

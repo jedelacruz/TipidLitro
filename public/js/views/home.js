@@ -1,7 +1,7 @@
 // Landing page (#/home): what TipidLitro does, this week's real DOE adjustment, the features, how it works,
 // where the prices come from (only what README.md states), a video slot, FAQ and the footer.
 // First-time visitors with an empty hash land here; returning visitors go straight to the planner.
-import { api, clear, fmt, h, icon, illustration, skeleton } from '../lib.js';
+import { api, clear, countUp, fmt, h, icon, illustration, revealIn, skeleton, splitWords } from '../lib.js';
 import { hasMedia, mascot, mediaImg, mediaReady, mediaVideo } from '../media.js';
 import { FAQ } from './about.js';
 
@@ -50,11 +50,13 @@ export async function render(root) {
           h('a', { class: 'btn outline-dark', href: '#/prices' }, 'See today\'s prices')),
         h('p', { class: 'src' }, icon('shield'), 'Official DOE weekly prices · free, no sign-up needed')),
       h('div', { class: 'hero-art' }, heroArt,
-        h('div', { class: 'phone', 'aria-hidden': 'true' }, mediaImg('landingPhoneScreen1', { lazy: false })),
-        h('div', { class: 'wave' }, mascot('wave', { size: 96 })))));
+        // The phone frame shows only once you add a real screenshot (landingPhoneScreen1).
+        hasMedia('landingPhoneScreen1') ? h('div', { class: 'phone', 'aria-hidden': 'true' }, mediaImg('landingPhoneScreen1', { lazy: false })) : null,
+        h('div', { class: 'hero-mascot' }, mascot('wave', { size: 220, className: 'wave-rock pop-in' })))));
 
+  const head = (title, mood) => h('div', { class: 'sec-head' }, splitWords(h('h2', null, title)), mood ? mascot(mood, { size: 92, className: 'peek' }) : null);
   const features = h('section', { class: 'lp-sec reveal-once' },
-    h('h2', null, 'Everything you check before a fill-up'),
+    head('Everything you check before a fill-up', 'thinking'),
     h('p', { class: 'lead' }, 'Six tools that use the same official prices, so the numbers agree everywhere in the app.'),
     h('div', { class: 'feat-grid' }, FEATURES.map(([route, ico, title, text, shot, cta]) => h('a', {
       class: 'feat', href: route === 'chat' ? '#/plan' : `#/${route}`,
@@ -62,43 +64,50 @@ export async function render(root) {
     }, h('span', { class: 'fi' }, icon(ico)), h('h3', null, title), h('p', null, text), mediaImg(shot, { className: 'shot' }), h('span', { class: 'go' }, cta)))));
 
   const steps = h('section', { class: 'lp-sec reveal-once' },
-    h('h2', null, 'How it works'),
+    head('How it works', 'idle'),
     h('p', { class: 'lead' }, 'Three steps, about a minute. Change anything after and the cost updates on its own.'),
     h('div', { class: 'steps' }, STEPS.map(([ill, title, text], i) => h('div', { class: 'step' },
       illustration(ill, { animate: true }), h('span', { class: 'n' }, String(i + 1)), h('h3', null, title), h('p', null, text)))));
 
-  const checked = h('p', { class: 'muted', style: { fontSize: 'var(--fs-sm)', margin: '12px 0 0' } });
+  const checked = h('p', null, 'New DOE reports usually show up here within 1–2 hours of posting.');
   const trust = h('section', { class: 'lp-sec reveal-once' },
-    h('h2', null, 'Prices you can trust'),
+    head('Prices you can trust', 'happy'),
     h('p', { class: 'lead' }, 'TipidLitro doesn\'t guess pump prices. It reads DOE\'s own reports and tells you which week and which area it used.'),
     h('div', { class: 'trust' },
       h('ul', { class: 'trust-list' }, TRUST.map(([ico, t, d]) => h('li', null, h('span', { class: 'ti' }, icon(ico)), h('div', null, h('b', null, t), h('span', null, d))))),
-      h('div', null, mediaVideo('landingVideo'), checked)));
+      hasMedia('landingVideo') ? h('div', null, mediaVideo('landingVideo'), checked)
+        : h('div', { class: 'status-card' }, mascot('happy', { size: 110, className: 'float' }),
+          h('div', null, h('b', null, 'Checked against DOE, every hour'), checked, h('a', { class: 'btn small primary', href: '#/prices' }, 'See this week’s prices')))));
 
   const faq = h('section', { class: 'lp-sec reveal-once faq' },
-    h('h2', null, 'Questions people ask'),
+    head('Questions people ask', 'thinking'),
     h('div', null, FAQ.map(([q, a]) => h('details', null, h('summary', null, q), h('p', null, a)))));
 
   root.append(hero, h('div', { class: 'lp' }, strip, features, steps, trust, faq), siteFooter());
 
-  // Sections reveal once as they scroll in (instant under reduced motion; see app.css).
-  if ('IntersectionObserver' in window) {
-    const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -10% 0px' });
-    root.querySelectorAll('.reveal-once').forEach((el) => io.observe(el));
-  } else root.querySelectorAll('.reveal-once').forEach((el) => el.classList.add('in'));
+  // The hero headline rises in word by word; sections, headings and peeking mascots reveal once on scroll.
+  splitWords(hero.querySelector('h1'));
+  requestAnimationFrame(() => hero.querySelector('h1').classList.add('in'));
+  revealIn(root);
 
   // Live strip: this week's real adjustment; hidden if prices can't load.
   try {
     const [sum, status] = await Promise.all([api('/prices/summary'), api('/status').catch(() => null)]);
     const adj = sum.latestAdjustment;
     if (!adj) throw new Error('no adjustment yet');
-    const items = [['GASOLINE', 'Gasoline'], ['DIESEL', 'Diesel'], ['KEROSENE', 'Kerosene']].filter(([k]) => adj[k] != null).map(([k, label]) => {
+    const keys = [['GASOLINE', 'Gasoline'], ['DIESEL', 'Diesel'], ['KEROSENE', 'Kerosene']].filter(([k]) => adj[k] != null);
+    const items = keys.map(([k, label]) => {
       const v = adj[k];
-      return h('div', { class: 'item' }, h('span', null, label), h('b', { class: v > 0 ? 'up' : v < 0 ? 'down' : '' }, `${v > 0 ? '▲ ' : v < 0 ? '▼ ' : '± '}${fmt.peso(Math.abs(v))}`), h('span', null, '/L'));
+      const num = h('span', { class: 'count-num' }, fmt.peso(0));
+      countUp(num, Math.abs(v), (n) => fmt.peso(n), { ms: 900 });
+      return h('div', { class: 'item' }, h('span', null, label), h('b', { class: v > 0 ? 'up' : v < 0 ? 'down' : '' }, v > 0 ? '▲ ' : v < 0 ? '▼ ' : '± ', num), h('span', null, '/L'));
     });
     clear(strip.querySelector('.items')).append(...items);
+    // Litro reacts to this week's move: happy for a rollback, worried for a hike.
+    const net = keys.reduce((a, [k]) => a + adj[k], 0);
+    strip.prepend(mascot(net > 0 ? 'worried' : net < 0 ? 'happy' : 'idle', { size: 64, className: 'strip-mascot pop-in' }));
     strip.append(h('span', { class: 'when' }, `From ${fmt.date(adj.weekStart, { weekday: 'short', month: 'short', day: 'numeric' })}`), h('a', { class: 'btn small primary', href: '#/watch' }, 'What\'s next?'));
-    if (status?.doe?.checkedAt) checked.textContent = `DOE website last checked ${fmt.ago(status.doe.checkedAt)}.`;
+    if (status?.doe?.checkedAt) checked.textContent = `DOE website last checked ${fmt.ago(status.doe.checkedAt)}. New reports usually show up within 1–2 hours of posting.`;
   } catch { strip.remove(); }
 }
 
@@ -106,9 +115,10 @@ export async function render(root) {
 export function siteFooter() {
   const col = (title, links) => h('div', null, h('h4', null, title), links.map(([href, label]) => h('a', { href }, label)));
   return h('footer', { class: 'site-foot' },
+    mascot('celebrate', { size: 96, className: 'foot-mascot float' }),
     h('div', { class: 'cols' },
       h('div', null,
-        h('a', { class: 'brand', href: '#/home', style: { marginBottom: '12px' } }, h('img', { class: 'mark', src: '/icon.svg', alt: '', width: 34, height: 34 }), h('span', { class: 'wm' }, h('b', null, 'TipidLitro'), h('small', null, 'DOE prices · Official data'))),
+        h('a', { class: 'brand', href: '#/home', style: { marginBottom: '12px' } }, h('img', { class: 'mark', src: '/media/brand/mark.webp', alt: '', width: 38, height: 38 }), h('span', { class: 'wm' }, h('b', null, h('span', null, 'Tipid'), 'Litro'), h('small', null, 'DOE prices · Official data'))),
         h('p', null, 'Trip fuel costs from official Philippine pump prices. A student project for SDG 11: sustainable cities and communities.')),
       col('Use it', [['#/plan', 'Trip Planner'], ['#/prices', 'Fuel Prices'], ['#/watch', 'Price Watch'], ['#/stations', 'Stations']]),
       col('Your account', [['#/garage', 'My Garage'], ['#/garage?tab=alerts', 'Price alerts'], ['#/signin', 'Sign in'], ['#/signup', 'Create account']]),

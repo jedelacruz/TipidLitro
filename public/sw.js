@@ -1,9 +1,9 @@
 // Offline support: app shell is cached; price/forecast API responses are network-first with
 // the last good copy kept for offline use.
-const SHELL = 'tl-shell-v5';
+const SHELL = 'tl-shell-v6';
 const DATA = 'tl-data-v2';
 const FONTS = ['OnestTL-Regular', 'OnestTL-Medium', 'OnestTL-SemiBold', 'GabaritoTL-SemiBold', 'GabaritoTL-Bold', 'GabaritoTL-ExtraBold', 'GabaritoTL-Black'].map((f) => `/fonts/${f}.woff2`);
-const SHELL_FILES = ['/', '/index.html', '/css/app.css', '/js/app.js', '/js/lib.js', '/js/ui.js', '/js/media.js', '/js/chat.js', '/js/theme-init.js', '/js/views/home.js', '/js/views/about.js', '/js/views/auth.js', '/icon.svg', '/media/manifest.json',
+const SHELL_FILES = ['/', '/index.html', '/css/app.css', '/js/app.js', '/js/lib.js', '/js/ui.js', '/js/media.js', '/js/chat.js', '/js/theme-init.js', '/js/views/home.js', '/js/views/about.js', '/js/views/auth.js', '/icon-192.png', '/favicon-64.png', '/media/brand/logo.webp', '/media/brand/wordmark.webp', '/media/brand/mark.webp', '/media/manifest.json',
   '/illustrations/landing-hero.svg', '/illustrations/splash-mark.svg', '/illustrations/not-found.svg',
   '/media/placeholders/mascot-idle.svg', '/media/placeholders/mascot-thinking.svg', '/illustrations/offline.svg', '/illustrations/error.svg',
   '/vendor/leaflet/leaflet.css', '/vendor/leaflet/leaflet.js', '/vendor/chart/chart.umd.js', ...FONTS];

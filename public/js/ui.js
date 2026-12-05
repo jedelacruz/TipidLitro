@@ -122,7 +122,7 @@ export function startTour(steps, key = 'tour') {
     const host = i === 0 ? 'wave' : i === steps.length - 1 ? 'celebrate' : 'idle';
     pop.setAttribute('aria-label', `${MASCOT_NAME}'s tour, step ${i + 1} of ${steps.length}`);
     pop.replaceChildren(
-      h('div', { class: 'tour-host' }, mascot(host, { size: 64 }),
+      h('div', { class: 'tour-host' }, mascot(host, { size: 80, className: 'pop-in' }),
         h('div', null, h('div', { class: 'tour-step' }, `Step ${i + 1} of ${steps.length}`), h('h3', null, s.title), h('p', null, s.text))),
       h('div', { class: 'row between' },
         h('button', { class: 'btn small ghost', type: 'button', onClick: end }, 'Skip tour'),

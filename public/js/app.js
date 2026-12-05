@@ -1,6 +1,6 @@
 // App shell: routing, header (auth, theme, notifications, mobile menu), live price ticker,
 // "new DOE prices" banner, chat widget.
-import { $, $$, api, clear, dropdown, emit, empty, fmt, h, icon, parseHash, skeleton, slideIndicator, state, store, toast, vendorsReady } from './lib.js';
+import { $, $$, api, clear, dropdown, emit, empty, fmt, h, icon, parseHash, revealIn, skeleton, slideIndicator, splitWords, state, store, toast, vendorsReady } from './lib.js';
 import { initChat } from './chat.js';
 
 // Leaflet's stylesheet is only needed by the map, so it loads without blocking the first paint.
@@ -66,6 +66,8 @@ async function render() {
     // A newer navigation replaced this page while it loaded: tidy it up and leave the title alone.
     if (seq !== renderSeq) { if (typeof done === 'function') { try { done(); } catch { /* ignore */ } } return; }
     cleanup = done;
+    root.querySelectorAll('.page-head h1').forEach((el) => { const btn = el.querySelector('.help-btn'); if (btn) btn.remove(); splitWords(el); if (btn) el.append(btn); });
+    revealIn(root);
   } catch (err) {
     if (!root.isConnected) clear($('#main')).append(root);
     window.tlSplashDone?.();
@@ -88,7 +90,7 @@ const isDark = () => document.documentElement.getAttribute('data-theme') === 'da
 function applyThemeIcon() {
   clear($('#themeBtn .icon-btn')).append(icon(isDark() ? 'sun' : 'moon'));
   $('#themeBtn').setAttribute('aria-label', isDark() ? 'Switch to light mode' : 'Switch to dark mode');
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', isDark() ? '#111113' : '#ECEDF0');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', isDark() ? '#0B1515' : '#EAEEEE');
 }
 $('#themeBtn').addEventListener('click', () => {
   const next = isDark() ? 'light' : 'dark';
@@ -190,7 +192,7 @@ async function renderBell() {
   // Desktop notification for anything new since last time (only if the user allowed it).
   const fresh = data.items.filter((n) => !n.read_at && !lastUnreadIds.has(n.id));
   if (fresh.length && 'Notification' in window && Notification.permission === 'granted') {
-    for (const n of fresh.slice(0, 3)) { try { new Notification(n.title, { body: n.body || '', icon: '/icon.svg' }); } catch { /* unsupported */ } }
+    for (const n of fresh.slice(0, 3)) { try { new Notification(n.title, { body: n.body || '', icon: '/icon-192.png' }); } catch { /* unsupported */ } }
   }
   lastUnreadIds = new Set(data.items.map((n) => n.id));
   store.set('seenNotifs', [...lastUnreadIds]);
@@ -261,9 +263,10 @@ window.tlRefreshTicker = refreshTicker;
 
 // ---------------------------------------------------------------- boot
 async function boot() {
-  try { state.user = await api('/auth/me'); } catch { state.user = null; }
+  // Account and vehicle presets load together, so the first page isn't held up by two round trips.
+  const [user, presets] = await Promise.all([api('/auth/me').catch(() => null), api('/vehicles').catch(() => [])]);
+  state.user = user; state.presets = presets;
   renderUserBox();
-  try { state.presets = await api('/vehicles'); } catch { state.presets = []; }
   refreshTicker();
   initChat($('#chatRoot'));
   await render();

@@ -83,22 +83,31 @@ ART['empty-news'] = ART['empty-news'].replace('<path class="i-w" d="M96 74l-4 7"
 const svgW = (title, w, h, body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" role="img" aria-label="${title}">${STYLE}${body}</svg>\n`;
 const wheel = (x, y, r) => `<g class="wheel"><circle class="i-c i-l" cx="${x}" cy="${y}" r="${r}"/><circle class="i-w" cx="${x}" cy="${y}" r="${r * 0.28}"/><path class="i-n i-l" d="M${x} ${y - r * 0.72}v${r * 1.44}M${x - r * 0.72} ${y}h${r * 1.44}"/></g>`;
 const dashes = (y, from = -40, to = 520) => { let d = ''; for (let x = from; x < to; x += 40) d += `<rect class="i-c" x="${x}" y="${y}" width="22" height="5" rx="2.5"/>`; return `<g class="road-dashes">${d}</g>`; };
-ART['landing-hero'] = svgW('A jeepney, a motorcycle and a car on a road toward a fuel pump', 480, 300,
-  `<circle class="i-p" cx="392" cy="74" r="44" opacity=".55"/>${sparkle(60, 52)}${sparkle(300, 34, 0.8)}`
-  + `<rect class="i-g" x="0" y="232" width="480" height="68"/>${dashes(262)}`
-  + `<g transform="translate(404 118)"><rect class="i-c i-l" x="0" y="0" width="54" height="116" rx="12"/><rect class="i-p i-l" x="9" y="12" width="36" height="30" rx="6"/>`
-  + `<rect class="i-o fuel-level" x="12" y="15" width="30" height="24" rx="4"/><rect class="i-o i-l" x="0" y="80" width="54" height="36"/><path class="i-n i-l" d="M0 80h54"/>`
-  + `<path class="i-n i-l" d="M54 34h8a6 6 0 0 1 6 6v38c0 8-10 8-10 0V64"/><path class="i-w" d="M53 56h10v10H53z"/><path class="i-o i-l drop" d="M27 -20c-6 8-10 12-10 17a10 10 0 0 0 20 0c0-5-4-9-10-17z"/></g>`
-  + `<g transform="translate(300 178)"><path class="i-c i-l" d="M0 48V34a6 6 0 0 1 6-6l14-2 14-16h38l18 16 10 2a6 6 0 0 1 6 6v14z"/><path class="i-p i-l" d="M38 26l9-11h20l13 11z"/><path class="i-n i-l" d="M60 15v11"/>${wheel(26, 50, 13)}${wheel(82, 50, 13)}</g>`
-  + `<g transform="translate(212 196)"><path class="i-o i-l" d="M8 30c3-12 12-17 24-17h10l7 17h12l-4-24h-9"/><path class="i-n i-l" d="M64 40 55 6h-9"/><path class="i-w" d="M20 12h16v-5H20z"/>${wheel(14, 40, 13)}${wheel(64, 40, 13)}</g>`
-  + `<g transform="translate(26 136)"><path class="i-o i-l" d="M4 92V28h132l12 18h22l12 16v30z"/><path class="i-c i-l" d="M-4 20h150v10H-4z"/>`
-  + `<path class="i-c i-l" d="M16 38h22v24H16zM46 38h22v24H46zM76 38h22v24H76zM106 38h22v24h-22z"/><path class="i-n i-l" d="M4 70h178"/><path class="i-w" d="M178 72h6v12h-6z"/><path class="i-c i-l" d="M150 50h16l8 12h-24z"/>`
-  + `${wheel(44, 96, 17)}${wheel(152, 96, 17)}</g>`);
-ART['auth-panel'] = svgW('A scooter parked under a roof, a bell and a saved route card', 320, 220,
-  `<ellipse class="i-g" cx="160" cy="204" rx="140" ry="9" opacity=".35"/><path class="i-c i-l" d="M30 92l90-54 90 54"/><path class="i-n i-l" d="M48 92v108M192 92v108"/>`
-  + `<g transform="translate(78 132)"><path class="i-o i-l" d="M8 40c3-12 11-17 23-17h9l6 17h12l-4-26h-9"/><path class="i-n i-l" d="M62 50 54 14h-8"/>${wheel(14, 50, 13)}${wheel(62, 50, 13)}</g>`
-  + `<g transform="translate(222 40)"><rect class="i-c i-l" x="0" y="0" width="84" height="104" rx="14"/><path class="i-n i-l i-d" d="M18 78c10-18 30-10 34-30s18-20 18-24" stroke-width="3"/><circle class="i-o i-l" cx="18" cy="78" r="6"/><circle class="i-w" cx="70" cy="24" r="6"/></g>`
-  + `<g transform="translate(250 160)"><path class="i-c i-l" d="M-16 22c4-5 6-11 6-21a16 16 0 0 1 32 0c0 10 2 16 6 21z"/><path class="i-o i-l" d="M-20 22h48a4 4 0 0 1 0 8h-48a4 4 0 0 1 0-8z"/></g>${sparkle(290, 150, 0.9)}${sparkle(40, 40)}`);
+// Landing hero: a jeepney, a scooter and a car driving right, toward a fuel pump, on a deep-teal road (like the logo's).
+// Wheels sit on the road (bottom at y≈252). Parts that move: .wheel (spin), .road-dashes (slide), .fuel-level, .drop, .sparkle.
+const scooter = (x, y) => `<g transform="translate(${x} ${y})">`
+  + `<path class="i-o i-l" d="M58 14h-6l-8 30"/>`
+  + `<path class="i-o i-l" d="M4 46c0-14 10-22 24-22h22c6 0 9 5 7 11l-3 11z"/>`
+  + `<path class="i-w" d="M18 18h30a5 5 0 0 1 0 10H18a5 5 0 0 1 0-10z"/>`
+  + `<path class="i-c i-l" d="M30 46h34l-2 8H32z"/>`
+  + `<path class="i-o i-l" d="M62 54l10-34h10l-6 34z"/>`
+  + `<path class="i-n i-l" d="M80 20l8 34"/><path class="i-n i-l" d="M74 8h16"/><path class="i-n i-l" d="M84 8l-4 12"/>`
+  + `<circle class="i-p i-l" cx="86" cy="24" r="4"/>`
+  + `<path class="i-n i-l" d="M2 42a16 16 0 0 1 30 0"/><path class="i-n i-l" d="M74 44a16 16 0 0 1 28 4"/>`
+  + `${wheel(17, 56, 13)}${wheel(89, 56, 13)}</g>`;
+const sedan = (x, y) => `<g transform="translate(${x} ${y})"><path class="i-c i-l" d="M0 52V38a6 6 0 0 1 6-6l16-3 16-17h40l20 17 12 3a6 6 0 0 1 6 6v14z"/>`
+  + `<path class="i-p i-l" d="M42 28l9-11h24l14 11z"/><path class="i-n i-l" d="M64 17v11"/><path class="i-w" d="M108 38h8v6h-8z"/><circle class="i-p i-l" cx="113" cy="41" r="0.5"/>`
+  + `${wheel(28, 54, 14)}${wheel(92, 54, 14)}</g>`;
+const jeepney = (x, y) => `<g transform="translate(${x} ${y})"><path class="i-o i-l" d="M4 92V30h132l12 18h22l12 16v28z"/><path class="i-c i-l" d="M-6 20h152a6 6 0 0 1 0 12H-6a6 6 0 0 1 0-12z"/>`
+  + `<path class="i-c i-l" d="M16 40h22v22H16zM46 40h22v22H46zM76 40h22v22H76zM106 40h22v22h-22z"/><path class="i-p i-l" d="M4 70h178v8H4z"/><path class="i-c i-l" d="M150 52h16l8 12h-24z"/>`
+  + `${wheel(44, 94, 18)}${wheel(154, 94, 18)}</g>`;
+ART['landing-hero'] = svgW('A jeepney, a scooter and a car on the road to a fuel pump', 540, 300,
+  `<circle class="i-p" cx="440" cy="58" r="40" opacity=".55"/>${sparkle(52, 50)}${sparkle(300, 34, 0.8)}${sparkle(380, 128, 0.7)}`
+  + `<rect class="i-g" x="0" y="238" width="540" height="62"/>${dashes(266, -40, 580)}`
+  + `<g transform="translate(458 112)"><rect class="i-c i-l" x="0" y="0" width="58" height="126" rx="12"/><rect class="i-p i-l" x="10" y="14" width="38" height="30" rx="6"/>`
+  + `<rect class="i-o fuel-level" x="13" y="17" width="32" height="24" rx="4"/><rect class="i-o i-l" x="0" y="88" width="58" height="38"/><path class="i-n i-l" d="M0 88h58"/><path class="i-n i-l" d="M18 60h22M18 70h22"/>`
+  + `<path class="i-n i-l" d="M58 34h8a6 6 0 0 1 6 6v40c0 8-10 8-10 0V64"/><path class="i-w" d="M57 56h10v10H57z"/><path class="i-o i-l drop" d="M29 -22c-6 8-10 12-10 17a10 10 0 0 0 20 0c0-5-4-9-10-17z"/></g>`
+  + jeepney(8, 140) + scooter(214, 182) + sedan(334, 184));
 ART['not-found'] = svg('A road that ends at a question-mark sign',
   `${ground()}<path class="i-c i-l" d="M24 160l60-60h40l-30 60z"/><path class="i-n i-l i-d" d="M62 156l40-44" stroke-width="3"/><path class="i-n i-l" d="M120 104l8-8M132 112l10-6M126 122l12 0"/>`
   + `<path class="i-n i-l" d="M176 62v96" stroke-width="5"/><rect class="i-o i-l" x="146" y="30" width="60" height="44" rx="10"/><path class="i-n i-l" d="M168 44a8 8 0 1 1 10 8c-2 1-2 2-2 5M176 64v.5" stroke-width="3.5"/>${sparkle(214, 108)}`);

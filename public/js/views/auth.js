@@ -1,6 +1,6 @@
 // Sign in (#/signin) and sign up (#/signup): full pages using the same /auth/login and /auth/register calls.
 // ?next=<route> brings the visitor back to where they were (e.g. "Save trip" on the planner).
-import { api, h, icon, illustration, state } from '../lib.js';
+import { api, h, icon, state } from '../lib.js';
 import { hasMedia, mascot, mediaImg, mediaReady } from '../media.js';
 import { onSignedIn } from '../app.js';
 
@@ -90,14 +90,17 @@ export async function render(root, params, { route } = {}) {
     }
   });
 
-  const art = hasMedia('authPanelImage') ? mediaImg('authPanelImage', { className: 'art', lazy: false }) : illustration('auth-panel', { className: 'art', animate: true, ratio: '320 / 220' });
+  // The orange panel: Litro greets you (or your own panel image, if you add authPanelImage), then the real benefits.
+  const greet = hasMedia('authPanelImage')
+    ? mediaImg('authPanelImage', { className: 'art', lazy: false })
+    : h('div', { class: 'greet' }, mascot(mode === 'register' ? 'happy' : 'wave', { size: 150, className: 'wave-rock pop-in' }),
+      h('p', { class: 'bubble' }, mode === 'register' ? 'Hi! I keep your vehicles, trips and alerts ready for next time.' : 'Welcome back! Your garage is right where you left it.'));
   root.append(h('div', { class: 'auth' },
     h('aside', { class: 'auth-side' },
       h('div', { class: 'ring', 'aria-hidden': 'true' }),
-      h('h2', null, mode === 'register' ? 'Your trips, vehicles and alerts in one place.' : 'Welcome back. Your garage is waiting.'),
-      art,
-      h('ul', null, BENEFITS.map(([ico, t, d]) => h('li', null, h('span', { class: 'bi' }, icon(ico)), h('div', null, h('b', null, t), d)))),
-      h('div', { class: 'wave' }, mascot('wave', { size: 84 }))),
+      h('h2', null, mode === 'register' ? 'Your trips, vehicles and alerts in one place.' : 'Welcome back.'),
+      greet,
+      h('ul', null, BENEFITS.map(([ico, t, d]) => h('li', null, h('span', { class: 'bi' }, icon(ico)), h('div', null, h('b', null, t), d))))),
     h('div', { class: 'auth-main' },
       h('div', { class: 'auth-card' },
         h('h1', null, mode === 'register' ? 'Create account' : 'Sign in'),

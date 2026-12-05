@@ -10,28 +10,31 @@
   <meta property="og:description" content="Trip fuel costs from this week's official DOE pump prices, plus the cheapest stations near you and next Tuesday's price outlook." />
   <meta property="og:image" content="/media/photos/og-image.jpg" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="theme-color" content="#ECEDF0" />
+  <meta name="theme-color" content="#EAEEEE" />
   <meta name="color-scheme" content="light dark" />
-  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="icon" href="/favicon-64.png" type="image/png" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="preconnect" href="https://tile.openstreetmap.org" crossorigin />
   <link rel="preload" href="/fonts/OnestTL-Regular.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/fonts/GabaritoTL-ExtraBold.woff2" as="font" type="font/woff2" crossorigin />
-  <!-- Splash (inline so it paints before any script or stylesheet): first load of each browser session only. -->
+  <!-- Splash (inline so it paints before any script or stylesheet): first load of each browser session only.
+       Your splash design: cream background, the logo, then the wordmark, then a fuel gauge filling. -->
   <style>
     #splash { display: none; }
-    .splash #splash { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; background: #F25C0A; overflow: hidden; transition: opacity .32s cubic-bezier(.23, 1, .32, 1); }
+    .splash #splash { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; background: #FFF9ED; overflow: hidden; transition: opacity .32s cubic-bezier(.23, 1, .32, 1); }
     .splash body { overflow: hidden; }
-    #splash::before { content: ""; position: absolute; left: 50%; top: 66%; width: 180vmax; height: 180vmax; margin-left: -90vmax; border-radius: 50%; background: #FFFFFF; }
-    #splash .sp-in { position: relative; display: flex; flex-direction: column; align-items: center; gap: 14px; margin-top: -8vh; }
-    #splash svg { width: 96px; height: 112px; }
-    #splash .sp-fuel { transform-box: fill-box; transform-origin: 50% 100%; transform: translateY(26%); animation: sp-fill 1.2s cubic-bezier(.77, 0, .175, 1) both; }
-    #splash .sp-wm { font: 800 2.25rem/1 "Gabarito TL", "Segoe UI", system-ui, sans-serif; letter-spacing: -.03em; color: #111111; animation: sp-fade .4s .5s cubic-bezier(.23, 1, .32, 1) both; }
-    #splash .sp-load { font: 500 .9375rem/1.3 "Onest TL", "Segoe UI", system-ui, sans-serif; color: #111111; animation: sp-fade .4s .8s cubic-bezier(.23, 1, .32, 1) both; }
+    #splash .sp-in { display: flex; flex-direction: column; align-items: center; gap: 18px; margin-top: -4vh; }
+    #splash .sp-logo { width: 132px; height: auto; animation: sp-pop .7s cubic-bezier(.34, 1.36, .64, 1) both; }
+    #splash .sp-wm { width: 220px; height: auto; animation: sp-rise .4s .22s cubic-bezier(.23, 1, .32, 1) both; }
+    #splash .sp-gauge { width: 160px; height: 8px; border-radius: 99px; background: #F3E6D2; overflow: hidden; animation: sp-rise .35s .38s cubic-bezier(.23, 1, .32, 1) both; }
+    #splash .sp-gauge i { display: block; height: 100%; border-radius: 99px; background: #FF681F; transform-origin: left center; animation: sp-fill .9s .42s cubic-bezier(.77, 0, .175, 1) both; }
+    #splash .sp-load { font: 500 .9375rem/1.3 "Onest TL", "Segoe UI", system-ui, sans-serif; color: #004B4B; animation: sp-rise .35s .5s cubic-bezier(.23, 1, .32, 1) both; }
     #splash.out { opacity: 0; pointer-events: none; }
-    @keyframes sp-fill { from { transform: translateY(100%); } }
-    @keyframes sp-fade { from { opacity: 0; transform: translateY(6px); } }
-    @media (prefers-reduced-motion: reduce) { #splash .sp-fuel, #splash .sp-wm, #splash .sp-load { animation: none; } #splash { transition-duration: .15s; } }
+    @keyframes sp-pop { from { opacity: 0; transform: scale(.82) translateY(10px); } }
+    @keyframes sp-rise { from { opacity: 0; transform: translateY(8px); } }
+    @keyframes sp-fill { from { transform: scaleX(.04); } to { transform: scaleX(.92); } }
+    @media (prefers-reduced-motion: reduce) { #splash .sp-logo, #splash .sp-wm, #splash .sp-gauge, #splash .sp-gauge i, #splash .sp-load { animation: none; } #splash .sp-gauge i { transform: scaleX(.92); } #splash { transition-duration: .15s; } }
   </style>
   <link rel="stylesheet" href="/css/app.css" />
   <script src="/js/theme-init.js"></script>
@@ -41,26 +44,22 @@
   <link rel="modulepreload" href="/js/media.js" />
   <link rel="modulepreload" href="/js/ui.js" />
   <link rel="modulepreload" href="/js/chat.js" />
+  <link rel="modulepreload" href="/js/views/planner.js" />
 </head>
 <body>
   <div id="splash" aria-hidden="true">
     <div class="sp-in">
-      <svg viewBox="0 0 120 140" aria-hidden="true">
-        <defs><clipPath id="spClip"><path d="M60 6C60 6 14 58 14 89a46 46 0 0 0 92 0C106 58 60 6 60 6z"/></clipPath></defs>
-        <path d="M60 6C60 6 14 58 14 89a46 46 0 0 0 92 0C106 58 60 6 60 6z" fill="#FFFFFF"/>
-        <g clip-path="url(#spClip)"><rect class="sp-fuel" x="0" y="0" width="120" height="140" fill="#111111"/></g>
-        <path d="M60 6C60 6 14 58 14 89a46 46 0 0 0 92 0C106 58 60 6 60 6z" fill="none" stroke="#111111" stroke-width="4" stroke-linejoin="round"/>
-        <path d="M50 118V76h14a12 12 0 0 1 0 24H50M42 84h34M42 92h34" fill="none" stroke="#F25C0A" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
-      <div class="sp-wm">TipidLitro</div>
+      <img class="sp-logo" src="/media/brand/logo.webp" alt="" width="132" height="141" />
+      <img class="sp-wm" src="/media/brand/wordmark.webp" alt="" width="220" height="54" />
+      <div class="sp-gauge"><i></i></div>
       <div class="sp-load">Loading today's DOE prices…</div>
     </div>
   </div>
   <a class="skip" href="#main">Skip to content</a>
   <header class="topbar">
     <a class="brand" href="#/home" aria-label="TipidLitro home">
-      <img class="mark" src="/icon.svg" alt="" width="34" height="34" />
-      <span class="wm"><b>TipidLitro</b><small>DOE prices · Official data</small></span>
+      <img class="mark" src="/media/brand/mark.webp" alt="" width="38" height="38" />
+      <span class="wm"><b><span>Tipid</span>Litro</b><small>DOE prices · Official data</small></span>
     </a>
     <nav class="mainnav" aria-label="Main">
       <a href="#/plan" data-route="plan">Trip Planner</a>

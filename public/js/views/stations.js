@@ -3,7 +3,6 @@
 // filters (Nearest / Search, fuel and brand dropdowns, radius chips, freshness line), List | Map,
 // results meta, flat StationCards, and a map with PricePins, a PriceRangeBar and a "Plan route" pill.
 import { PRODUCT_LABELS, api, brandBadge, clear, empty, fmt, getLocation, h, icon, modal, openInMenu, skeleton, state, store, toast } from '../lib.js';
-import { hasMedia, mediaImg } from '../media.js';
 import { autocomplete, baseMap } from './planner.js';
 import { pageHeader, tip } from '../ui.js';
 
@@ -30,7 +29,7 @@ export async function render(root) {
   const twoWheel = preset ? ['motorcycle', 'tricycle'].includes(preset.category) : true;
 
   // ---------------------------------------------------------- filters
-  const productSel = h('select', { id: 'st-fuel', 'aria-label': 'Fuel grade' }, ['RON91', 'RON95', 'RON97_100', 'DIESEL', 'DIESEL_PLUS'].map((p) => h('option', { value: p }, PRODUCT_LABELS[p])));
+  const productSel = h('select', { id: 'st-fuel', 'aria-label': 'Fuel grade' }, ['RON91', 'RON95', 'RON97_100', 'DIESEL', 'DIESEL_PLUS'].map((p) => h('option', { value: p }, { RON91: 'RON 91', RON95: 'RON 95', RON97_100: 'RON 97/100', DIESEL: 'Diesel', DIESEL_PLUS: 'Diesel Plus' }[p])));
   productSel.value = preset && preset.product !== 'ELECTRICITY' ? preset.product : 'RON91';
   const brandSel = h('select', { id: 'st-brand', 'aria-label': 'Brand' }, h('option', { value: '' }, 'All brands'));
   const litersIn = h('input', { type: 'number', min: '1', max: '200', step: '0.5', value: twoWheel ? '4' : '30', inputmode: 'decimal' });
@@ -80,7 +79,6 @@ export async function render(root) {
 
   root.append(...[
     pageHeader({ title: 'Stations near you', subtitle: 'The cheapest station is the one that costs least to reach: fill-up plus the fuel there and back.', help: HELP }),
-    hasMedia('stationsBanner') ? mediaImg('stationsBanner', { className: 'banner' }) : null,
     wrap].filter(Boolean));
   wrap.append(
     h('section', { class: 'stack', 'aria-label': 'Station filters and list' }, filters, viewToggle, meta, note, list),

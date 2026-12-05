@@ -20,7 +20,7 @@ export function initChat(root) {
   const provider = h('small', { class: 'muted' }, 'Answers from TipidLitro data');
   const fab = h('button', { class: 'chat-fab', type: 'button', 'aria-label': `Ask ${MASCOT_NAME}, the TipidLitro assistant`, onClick: () => toggle(true) }, mascot('idle', { size: 40 }), h('span', { class: 'lbl' }, `Ask ${MASCOT_NAME}`));
   const panel = h('section', { class: 'chat-panel hidden', role: 'dialog', 'aria-label': `${MASCOT_NAME}, the TipidLitro assistant` },
-    h('div', { class: 'chat-head' }, mascot('idle', { size: 44 }), h('div', { class: 't' }, h('b', null, MASCOT_NAME), provider),
+    h('div', { class: 'chat-head' }, mascot('idle', { size: 52 }), h('div', { class: 't' }, h('b', null, MASCOT_NAME), provider),
       h('button', { class: 'icon-btn', type: 'button', title: 'Clear conversation', 'aria-label': 'Clear conversation', onClick: () => { history.length = 0; store.set('chat', []); drawAll(); } }, icon('trash')),
       h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close', onClick: () => toggle(false) }, icon('x'))),
     log,
@@ -37,7 +37,7 @@ export function initChat(root) {
   function bubble(m) {
     if (m.role === 'user') return h('div', { class: 'msg user' }, m.text);
     const el = h('div', { class: 'msg bot' }, renderMarkdown(m.text));
-    const row = h('div', { class: 'msg-row' }, mascot('idle', { size: 28 }), el);
+    const row = h('div', { class: 'msg-row' }, mascot('happy', { size: 34 }), el);
     if (m.action?.type === 'open_trip') {
       const p = m.action.params;
       const enc = (x) => `${x[0]},${x[1]},${x[2] || ''}`;
@@ -50,7 +50,7 @@ export function initChat(root) {
   function drawAll() {
     clear(log);
     if (!history.length) {
-      log.append(h('div', { class: 'msg-row' }, mascot('wave', { size: 28 }), h('div', { class: 'msg bot' }, renderMarkdown(`Hi, I'm ${MASCOT_NAME}! Ask me in English or Taglish:\n• trip fuel cost ("Magkano from Cubao to Tagaytay?")\n• how far a budget goes\n• DOE pump prices and next week\'s rollback/hike\n• why prices are moving`))));
+      log.append(h('div', { class: 'msg-row' }, mascot('wave', { size: 34, className: 'pop-in' }), h('div', { class: 'msg bot' }, renderMarkdown(`Hi, I'm ${MASCOT_NAME}! Ask me in English or Taglish:\n• trip fuel cost ("Magkano from Cubao to Tagaytay?")\n• how far a budget goes\n• DOE pump prices and next week\'s rollback/hike\n• why prices are moving`))));
     }
     history.forEach((m) => log.append(bubble(m)));
     log.scrollTop = log.scrollHeight;
@@ -71,7 +71,7 @@ export function initChat(root) {
     busy = true; input.value = '';
     history.push({ role: 'user', text: msg });
     drawAll();
-    const typing = h('div', { class: 'msg-row', role: 'status', 'aria-label': `${MASCOT_NAME} is typing` }, mascot('thinking', { size: 28 }), h('div', { class: 'msg bot' }, h('span', { class: 'typing' }, h('i'), h('i'), h('i'))));
+    const typing = h('div', { class: 'msg-row', role: 'status', 'aria-label': `${MASCOT_NAME} is typing` }, mascot('thinking', { size: 34, className: 'float' }), h('div', { class: 'msg bot' }, h('span', { class: 'typing' }, h('i'), h('i'), h('i'))));
     log.append(typing); log.scrollTop = log.scrollHeight;
     try {
       const res = await api('/chat', { method: 'POST', body: { message: msg, history: history.slice(-7, -1), context: { location: state.location || undefined, vehicle: plannerVehicle(), region: state.user?.homeRegion || undefined } } });

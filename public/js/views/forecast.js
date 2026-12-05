@@ -46,12 +46,12 @@ export async function render(root) {
     neutral: { title: 'No big change', mood: 'idle', art: null },
   }[verdict];
   body.append(h('section', { class: `verdict ${verdict}`, 'aria-label': `${MASCOT_NAME}'s verdict` },
-    mascot(V.mood, { size: 88 }),
+    mascot(V.mood, { size: 120, className: 'float pop-in' }),
     h('div', null,
       h('div', { class: 'section-title', style: { margin: '0 0 2px' } }, announced ? 'Announced by oil companies' : `Estimate for ${when}, ${daysLeft === 0 ? 'today' : `in ${daysLeft} day${daysLeft > 1 ? 's' : ''}`}`),
       h('h2', null, V.title),
       h('p', null, lead ? lead.advice.text : 'Prices should stay about where they are.')),
-    V.art ? illustration(V.art) : h('span')));
+    V.art ? illustration(V.art, { animate: true, className: verdict === 'fill_now' ? 'hike' : 'rollback' }) : h('span')));
 
   // The numbers, in the pump window
   body.append(h('div', { class: 'card' },

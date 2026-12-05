@@ -1,6 +1,7 @@
 // Help & how it works: quick start, FAQ, glossary, architecture of the integration, limits.
-import { h, icon, illustration } from '../lib.js';
-import { MASCOT_NAME, mediaImg, mediaVideo } from '../media.js';
+import { h, icon } from '../lib.js';
+import { MASCOT_NAME, hasMedia, mascot, mediaImg, mediaReady, mediaVideo } from '../media.js';
+import { siteFooter } from './home.js';
 import { GLOSSARY, pageHeader, section } from '../ui.js';
 
 export const FAQ = [
@@ -16,21 +17,24 @@ const ADMIN_TERMS = ['integration', 'latency', 'cacheHit', 'job'];
 const box = (title, text, core) => h('div', { class: `box ${core ? 'core' : ''}` }, h('b', null, title), text);
 
 export async function render(root) {
+  await mediaReady;
+  const hasVideo = hasMedia('onboardingVideo');
   root.append(
     pageHeader({ title: 'Help & how it works', subtitle: 'Quick answers, the words we use, and how TipidLitro connects many data sources into one trip-cost answer.' }),
-    h('div', { class: 'grid cols-2', style: { marginBottom: '16px', alignItems: 'stretch' } },
-      h('div', { class: 'card', style: { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 160px)', gap: '16px', alignItems: 'center' } },
+    h('div', { class: `grid ${hasVideo ? 'cols-2' : ''}`, style: { marginBottom: '16px', alignItems: 'stretch' } },
+      h('div', { class: 'card new-here' }, mascot('wave', { size: 120, className: 'wave-rock' }),
         h('div', null,
           h('h3', { style: { marginTop: 0 } }, 'New here?'),
           h('p', { class: 'muted' }, `Take a one-minute tour of the Trip Planner, or ask ${MASCOT_NAME} a question in the chat (bottom right). Every page also has a ? button that explains it.`),
           h('a', { class: 'btn primary', href: '#/plan?tour=1' }, 'Take the tour')),
-        illustration('help')),
-      h('div', { class: 'card' }, h('h3', { style: { marginTop: 0 } }, 'Watch how it works'), mediaVideo('onboardingVideo'))),
+      ),
+      // The onboarding video card appears once you add the video (docs/MEDIA.md).
+      hasVideo ? h('div', { class: 'card' }, h('h3', { style: { marginTop: 0 } }, 'Watch how it works'), mediaVideo('onboardingVideo')) : null),
     h('div', { class: 'grid cols-2', style: { marginBottom: '16px' } },
       section({ title: 'Frequently asked questions', icon: 'info' }, FAQ.map(([q, a]) => h('details', { class: 'more' }, h('summary', null, q), h('p', { class: 'muted', style: { fontSize: 'var(--fs-sm)', padding: '0 4px' } }, a)))),
       section({ title: 'Words you will see', icon: 'news' }, h('dl', { class: 'glossary', style: { margin: 0 } }, Object.entries(GLOSSARY).filter(([k]) => !ADMIN_TERMS.includes(k)).map(([, [t, d]]) => [h('dt', null, t), h('dd', null, d)])))),
     h('div', { class: 'card', style: { marginBottom: '16px' } }, h('h3', { style: { marginTop: 0 } }, 'Who made this'),
-      h('div', { class: 'grid cols-2', style: { alignItems: 'center' } }, mediaImg('aboutTeamPhoto'),
+      h('div', { class: `grid ${hasMedia('aboutTeamPhoto') ? 'cols-2' : ''}`, style: { alignItems: 'center' } }, hasMedia('aboutTeamPhoto') ? mediaImg('aboutTeamPhoto') : null,
         h('p', { class: 'muted', style: { margin: 0 } }, 'TipidLitro was built for INTE 301 (Smart Cities and Sustainable Transportation) to support SDG 11: knowing what a trip really costs helps people budget, carpool and choose cheaper routes and stations.'))),
     h('h2', { style: { margin: '8px 0 12px' } }, 'Under the hood'),
     h('div', { class: 'card' },
@@ -81,5 +85,6 @@ export async function render(root) {
         h('li', null, 'Toll fees are not computed automatically (enter them under Trip options); ferry fares are not included. Motorcycles under 400cc are flagged on expressways, and MMDA number coding is checked for private cars.'),
         h('li', null, 'Electricity for EVs uses a typical residential rate (editable); there is no free official real-time electricity price API.'),
         h('li', null, 'History before 2019 has NCR-wide prices only (DOE reports from 2017–2018 have no city tables).'),
-        h('li', null, 'The price forecast is indicative: it uses Brent crude as a free stand-in for Singapore product prices (MOPS).'))));
+        h('li', null, 'The price forecast is indicative: it uses Brent crude as a free stand-in for Singapore product prices (MOPS).'))),
+    siteFooter());
 }

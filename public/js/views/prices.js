@@ -32,9 +32,9 @@ function heat(v, min, max) {
 }
 const heatLegend = () => h('div', { class: 'legend-row', style: { margin: '8px 0 0' } }, h('span', null, 'Cheaper'),
   h('span', { 'aria-hidden': 'true', style: { gap: '2px' } }, themeColors().heat.map((c) => h('i', { style: { width: '22px', height: '10px', borderRadius: '3px', background: c, display: 'inline-block' } }))), h('span', null, 'Pricier'));
-/** ▲ +₱1.20 hike / ▼ −₱0.85 rollback: glyph, number and word, never color alone. */
+/** ▲ ₱1.20 hike / ▼ ₱0.85 rollback: glyph, number and word, never color alone. */
 const changeChip = (v, suffix = '') => (v == null ? null : h('span', { class: `change-chip ${v > 0 ? 'up' : v < 0 ? 'down' : ''}` },
-  `${v > 0 ? '▲' : v < 0 ? '▼' : '•'} ${fmt.signedPeso(v)}${v > 0 ? ' hike' : v < 0 ? ' rollback' : ' no change'}${suffix}`));
+  `${v > 0 ? '▲' : v < 0 ? '▼' : '•'} ${fmt.peso(Math.abs(v))}${v > 0 ? ' hike' : v < 0 ? ' rollback' : ' no change'}${suffix}`));
 const yearsAgo = (iso, n) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCFullYear(d.getUTCFullYear() - n); return d.toISOString().slice(0, 10); };
 const daysBefore = (iso, n) => new Date(new Date(`${iso}T00:00:00Z`).getTime() - n * 86400000).toISOString().slice(0, 10);
 
