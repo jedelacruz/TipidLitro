@@ -8,7 +8,11 @@ import { FONT, MOTION, useReducedMotion, useTheme } from '../../lib/theme';
 
 const ICONS = { index: 'map-marker-path', prices: 'gas-station', watch: 'chart-line', stations: 'map-marker-outline', more: 'view-grid-outline' };
 
-function SoftTabBar({ state, descriptors, navigation, insets }) {
+// expo-router 58.0.34+ gives a custom tab bar `emitter` + `navigateToTab(key)`; older releases gave
+// `navigation`. Support both so a patch update can't break tab presses again.
+function SoftTabBar({ state, descriptors, navigation, emitter, navigateToTab, insets }) {
+  const events = emitter || navigation;
+  const goTo = (route) => (navigateToTab ? navigateToTab(route.key) : navigation.navigate(route.name, route.params));
   const t = useTheme();
   const reduce = useReducedMotion();
   const [w, setW] = useState(0);
@@ -33,11 +37,11 @@ function SoftTabBar({ state, descriptors, navigation, insets }) {
           const label = options.title ?? route.name;
           const color = focused ? t.brandInk : t.muted;
           const onPress = () => {
-            const e = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-            if (!focused && !e.defaultPrevented) navigation.navigate(route.name, route.params);
+            const e = events?.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+            if (!focused && !e?.defaultPrevented) goTo(route);
           };
           return (
-            <Pressable key={route.key} onPress={onPress} onLongPress={() => navigation.emit({ type: 'tabLongPress', target: route.key })}
+            <Pressable key={route.key} onPress={onPress} onLongPress={() => events?.emit({ type: 'tabLongPress', target: route.key })}
               accessibilityRole="tab" accessibilityState={{ selected: focused }} accessibilityLabel={label}
               style={{ flex: 1, minHeight: 54, alignItems: 'center', justifyContent: 'center', gap: 2, borderRadius: 21, backgroundColor: !tabW && focused ? t.brand : 'transparent' }}>
               <MaterialCommunityIcons name={ICONS[route.name] || 'circle-outline'} size={23} color={color} />
