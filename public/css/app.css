@@ -1179,3 +1179,8 @@ body[data-route="signin"], body[data-route="signup"] { padding-bottom: 0; }
 .lp { overflow-x: clip; }
 .planner .dial-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .planner .panel > * { flex-shrink: 0; }
+/* Section mascots sit beside the heading (away from the floating Ask Litro button) */
+.sec-head { display: flex; align-items: flex-end; gap: 10px; }
+.sec-head h2 { margin-bottom: 8px; }
+.sec-head .peek { position: static; flex: none; width: 84px; height: 84px; margin-bottom: -4px; }
+@media (max-width: 560px) { .sec-head .peek { width: 64px; height: 64px; } }
