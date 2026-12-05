@@ -29,7 +29,7 @@ export async function render(root) {
           h('a', { class: 'btn primary', href: '#/plan?tour=1' }, 'Take the tour')),
       ),
       // The onboarding video card appears once you add the video (docs/MEDIA.md).
-      hasVideo ? h('div', { class: 'card' }, h('h3', { style: { marginTop: 0 } }, 'Watch how it works'), mediaVideo('onboardingVideo')) : null),
+      hasVideo ? h('div', { class: 'card about-video' }, h('h3', { style: { marginTop: 0 } }, 'Watch how it works'), h('p', { class: 'muted', style: { fontSize: 'var(--fs-sm)' } }, 'A 20-second walkthrough: plan a trip, see the cost, find stations.'), mediaVideo('onboardingVideo')) : null),
     h('div', { class: 'grid cols-2', style: { marginBottom: '16px' } },
       section({ title: 'Frequently asked questions', icon: 'info' }, FAQ.map(([q, a]) => h('details', { class: 'more' }, h('summary', null, q), h('p', { class: 'muted', style: { fontSize: 'var(--fs-sm)', padding: '0 4px' } }, a)))),
       section({ title: 'Words you will see', icon: 'news' }, h('dl', { class: 'glossary', style: { margin: 0 } }, Object.entries(GLOSSARY).filter(([k]) => !ADMIN_TERMS.includes(k)).map(([, [t, d]]) => [h('dt', null, t), h('dd', null, d)])))),

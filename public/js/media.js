@@ -19,8 +19,8 @@ const VID_EXT = ['mp4', 'webm'];
 export const MEDIA = {
   heroPhoto: { kind: 'photo', file: 'photos/hero-photo', ratio: 16 / 9, alt: 'A rider and a jeepney on a sunny Philippine road', where: 'Trip Planner welcome card' },
   heroVideo: { kind: 'video', file: 'videos/hero-video', ratio: 16 / 9, poster: 'heroPhoto', fallback: 'heroPhoto', decorative: true, alt: '', where: 'Trip Planner welcome card (replaces the photo when present)' },
-  onboardingVideo: { kind: 'video', file: 'videos/onboarding-video', ratio: 16 / 9, poster: 'onboardingPoster', decorative: false, alt: 'How to plan a trip with TipidLitro (1-minute video)', where: 'Help → Take the tour' },
-  onboardingPoster: { kind: 'photo', file: 'photos/onboarding-poster', ratio: 16 / 9, alt: '', where: 'Poster for the onboarding video' },
+  onboardingVideo: { kind: 'video', file: 'videos/onboarding-video', ratio: 390 / 844, poster: 'onboardingPoster', decorative: false, alt: 'How to plan a trip with TipidLitro (1-minute video)', where: 'Help → Take the tour' },
+  onboardingPoster: { kind: 'photo', file: 'photos/onboarding-poster', ratio: 390 / 844, alt: '', where: 'Poster for the onboarding video' },
   aboutTeamPhoto: { kind: 'photo', file: 'photos/about-team-photo', ratio: 3 / 2, alt: 'The TipidLitro team', where: 'Help → Who made this' },
   pricesBanner: { kind: 'photo', file: 'photos/prices-banner', ratio: 4, alt: '', where: 'Fuel Prices header' },
   stationsBanner: { kind: 'photo', file: 'photos/stations-banner', ratio: 4, alt: '', where: 'Stations header' },

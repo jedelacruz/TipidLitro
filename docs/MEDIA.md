@@ -42,8 +42,8 @@ Your color system is now the app palette (`design/tokens.json`, then `npm run to
 
 | Slot | Status | Where it appears | Web file (any listed extension) | Ratio | Size |
 |---|---|---|---|---|---|
-| `pricesBanner` | **added** ("FUEL PRICES" banner) | Fuel Prices, under the title | `public/media/photos/prices-banner.webp` | 4:1 | 1600 × 400 |
-| `garageBanner` | **added** (banner with Litro) | My Garage, under the title | `public/media/photos/garage-banner.webp` | 4:1 | 1600 × 400 |
+| `pricesBanner` | **added** ("FUEL PRICES" banner) | Fuel Prices on the website (the app shows Litro beside the title instead) | `public/media/photos/prices-banner.webp` | 4:1 | 1600 × 400 |
+| `garageBanner` | **added** (banner with Litro) | My Garage on the website (the app shows Litro beside the title instead) | `public/media/photos/garage-banner.webp` | 4:1 | 1600 × 400 |
 | `stationsBanner` | **added** (same banner); not shown on the web, so the map stays above the fold | mobile Stations | `public/media/photos/stations-banner.webp` | 4:1 | 1600 × 400 |
 | `newsFallbackImage` | **added** (pumps with the DOE seal) | Fuel News, items without a picture | `public/media/photos/news-fallback-image.webp` | 16:9 | 800 × 450 |
 | `featurePlanner` … `featureChat` (6) | **added** | Landing feature tiles | `public/media/photos/feature-{planner,prices,watch,stations,garage,chat}.webp` | 12:7 | 1200 × 700 |
@@ -51,8 +51,8 @@ Your color system is now the app palette (`design/tokens.json`, then `npm run to
 | `landingPhoneScreen1` (2, 3 spare) | empty: hidden | Landing hero, a phone frame next to the scene | `public/media/photos/landing-phone-screen-1.*` | 9:19 | 1080 × 2280 |
 | `landingHeroPhoto` | empty: the drawn road scene shows | Landing hero (replaces the scene) | `public/media/photos/landing-hero-photo.*` | 16:10 | 1600 × 1000 |
 | `landingVideo` (+ `landingVideoPoster`) | empty: a live "checked against DOE" card shows | Landing, "Prices you can trust" | `public/media/videos/landing-video.{mp4,webm}` | 16:9 | 1920 × 1080 |
-| `onboardingVideo` (+ `onboardingPoster`) | empty: hidden | Help, "Watch how it works"; last mobile onboarding slide | `public/media/videos/onboarding-video.{mp4,webm}` | 16:9 | 1920 × 1080 |
-| `aboutTeamPhoto` | empty: hidden | Help, "Who made this" | `public/media/photos/about-team-photo.*` | 3:2 | 1500 × 1000 |
+| `onboardingVideo` (+ `onboardingPoster`) | **added**: a ~23 s walkthrough recorded from the app at phone size (plan a trip → result → stations list and map → prices) | Help, "Watch how it works"; last mobile onboarding slide | `public/media/videos/onboarding-video.mp4` (mobile: `mobile/assets/media/videos/onboarding-video.mp4`) | 390:844 (portrait) | 390 × 844 MP4, 1.8 MB |
+| `aboutTeamPhoto` | empty: hidden (web and app) | Help, "Who made this" | `public/media/photos/about-team-photo.*` | 3:2 | 1500 × 1000 |
 | `authPanelImage` | empty: Litro greets you instead | Sign in / sign up orange panel | `public/media/photos/auth-panel-image.*` | 4:5 | 960 × 1200 |
 
 Notes:

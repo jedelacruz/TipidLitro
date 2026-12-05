@@ -5,7 +5,7 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, Switch, Text, TextInput, View } from 'react-native';
+import { Animated, Easing, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../lib/app-context';
 import { GLOSSARY, HELP } from '../lib/glossary';
@@ -55,7 +55,18 @@ export const Row = ({ children, gap = 8, wrap, between, align = 'center', style 
  * Pressable that presses in (scale 0.97, fast ease-out) and springs back on release, on the native thread.
  * With Reduce motion on, it only dims slightly.
  */
+// Layout props belong on the touchable wrapper (the flex item); looks stay on the animated inner view.
+// Without this, width: '31%' or flex: 1 landed on the inner view and tiles/buttons collapsed.
+const OUTER_KEYS = ['flex', 'flexGrow', 'flexShrink', 'flexBasis', 'width', 'minWidth', 'maxWidth', 'alignSelf', 'margin', 'marginTop', 'marginBottom', 'marginLeft', 'marginRight', 'marginHorizontal', 'marginVertical', 'position', 'top', 'bottom', 'left', 'right', 'zIndex'];
+function splitStyle(style) {
+  const flat = StyleSheet.flatten(style) || {};
+  const outer = {}; const inner = {};
+  for (const [k, v] of Object.entries(flat)) (OUTER_KEYS.includes(k) ? outer : inner)[k] = v;
+  if (outer.width != null || outer.flex != null || outer.flexGrow || outer.flexBasis != null || outer.alignSelf === 'stretch') inner.flexGrow = 1;
+  return [outer, inner];
+}
 export function PressScale({ children, style, onPress, disabled, scaleTo = 0.97, ...rest }) {
+  const [outerStyle, innerStyle] = splitStyle(style);
   const reduce = useReducedMotion();
   const [v] = useState(() => new Animated.Value(1));
   const pressIn = () => Animated.timing(v, { toValue: reduce ? 0.85 : scaleTo, duration: MOTION.duration.press, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
@@ -63,9 +74,9 @@ export function PressScale({ children, style, onPress, disabled, scaleTo = 0.97,
     ? Animated.timing(v, { toValue: 1, duration: MOTION.duration.fast, useNativeDriver: true }).start()
     : Animated.spring(v, { toValue: 1, ...MOTION.spring.press, useNativeDriver: true }).start());
   return (
-    <Pressable disabled={disabled} onPress={onPress} onPressIn={pressIn} onPressOut={pressOut} {...rest}>
+    <Pressable disabled={disabled} onPress={onPress} onPressIn={pressIn} onPressOut={pressOut} style={outerStyle} {...rest}>
       {({ pressed }) => (
-        <Animated.View style={[style, reduce ? { opacity: v } : { transform: [{ scale: v }] }]}>{typeof children === 'function' ? children({ pressed }) : children}</Animated.View>
+        <Animated.View style={[innerStyle, reduce ? { opacity: v } : { transform: [{ scale: v }] }]}>{typeof children === 'function' ? children({ pressed }) : children}</Animated.View>
       )}
     </Pressable>
   );
@@ -112,11 +123,12 @@ export function ChatFab() {
 }
 
 /** Same header on every screen: back (optional), title + "?" help, subtitle, bell and actions. */
-export function PageHeader({ title, subtitle, help, back, actions, bell = true }) {
+export function PageHeader({ title, subtitle, help, back, actions, bell = true, mascot }) {
   const t = useTheme();
   const { user, notifications } = useApp();
   return (
     <View style={{ gap: 4 }}>
+      {mascot ? <Mascot state={mascot} size={84} motion="float" style={{ position: 'absolute', right: -4, top: 30 }} /> : null}
       <Row between>
         <Row gap={8} style={{ flex: 1 }}>
           {back ? <PressScale accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} style={iconBtn(t)}><Icon name="back" size={24} /></PressScale> : null}
@@ -133,7 +145,7 @@ export function PageHeader({ title, subtitle, help, back, actions, bell = true }
           ) : null}
         </Row>
       </Row>
-      {subtitle ? <Txt tone="muted">{subtitle}</Txt> : null}
+      {subtitle ? <Txt tone="muted" style={mascot ? { paddingRight: 84, minHeight: 64 } : null}>{subtitle}</Txt> : null}
     </View>
   );
 }

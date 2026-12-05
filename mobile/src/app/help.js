@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Illustration, MediaImage, MediaVideo } from '../components/media';
 import { Btn, Card, Icon, PageHeader, Row, Screen, Section, Sheet, Txt } from '../components/ui';
-import { MASCOT_NAME } from '../lib/media';
+import { MASCOT_NAME, MEDIA } from '../lib/media';
 import { useApp } from '../lib/app-context';
 import { ADMIN_TERMS, FAQ, GLOSSARY, HELP } from '../lib/glossary';
 import { useTheme } from '../lib/theme';
@@ -50,7 +50,7 @@ export default function Help() {
         </Row>
       </Card>
 
-      <Section title="Watch how it works" icon="route"><MediaVideo slot="onboardingVideo" /></Section>
+      {MEDIA.onboardingVideo.source ? <Section title="Watch how it works" icon="route" desc="A 20-second walkthrough: plan a trip, see the cost, find stations."><MediaVideo slot="onboardingVideo" style={{ width: 260, alignSelf: 'center' }} /></Section> : null}
 
       <Section title="How to use each screen" icon="help">
         <Row wrap gap={8}>
@@ -114,7 +114,7 @@ export default function Help() {
         ) : null}
       </Sheet>
       <Section title="Who made this" icon="user">
-        <MediaImage slot="aboutTeamPhoto" />
+        {MEDIA.aboutTeamPhoto.source ? <MediaImage slot="aboutTeamPhoto" /> : null}
         <Txt variant="small" tone="muted">Built for INTE 301 (Smart Cities and Sustainable Transportation) to support SDG 11: knowing what a trip really costs helps people budget, carpool and choose cheaper routes and stations.</Txt>
       </Section>
     </Screen>

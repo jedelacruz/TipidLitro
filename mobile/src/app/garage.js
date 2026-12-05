@@ -1,6 +1,5 @@
 // My Garage (port of public/js/views/garage.js): vehicles, fuel log (real km/L), monthly budget,
 // price alerts and saved trips. Requires sign-in.
-import { MediaImage } from '../components/media';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, View } from 'react-native';
@@ -47,8 +46,7 @@ export default function Garage() {
   const props = { vehicles, reload, version, goTab: setTab };
   return (
     <Screen onRefresh={reload} refreshing={false}>
-      <PageHeader back title={`Hi, ${user.name.split(' ')[0]}`} help="garage" subtitle="Your vehicles, fill-ups, budget, alerts and saved trips." />
-      <MediaImage slot="garageBanner" />
+      <PageHeader back title={`Hi, ${user.name.split(' ')[0]}`} help="garage" mascot="wave" subtitle="Your vehicles, fill-ups, budget, alerts and saved trips." />
       <Tabs items={TABS} value={tab} onChange={setTab} />
       {error ? <AlertBox level="danger" text={error} /> : null}
       {tab === 'overview' ? <Overview {...props} /> : tab === 'log' ? <FuelLog {...props} /> : tab === 'vehicles' ? <Vehicles {...props} /> : tab === 'alerts' ? <Alerts {...props} /> : tab === 'trips' ? <Trips {...props} /> : <Settings />}

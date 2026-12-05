@@ -13,8 +13,8 @@ export const MEDIA = {
   heroPhoto: { kind: 'photo', ratio: 16 / 9, source: null, alt: 'A rider and a jeepney on a sunny Philippine road' },
   // e.g. source: require('../../assets/media/videos/hero-video.mp4')
   heroVideo: { kind: 'video', ratio: 16 / 9, source: null, poster: 'heroPhoto', fallback: 'heroPhoto', decorative: true, alt: '' },
-  onboardingVideo: { kind: 'video', ratio: 16 / 9, source: null, poster: 'onboardingPoster', decorative: false, alt: 'How to plan a trip with TipidLitro' },
-  onboardingPoster: { kind: 'photo', ratio: 16 / 9, source: null, alt: '' },
+  onboardingVideo: { kind: 'video', ratio: 390 / 844, source: require('../../assets/media/videos/onboarding-video.mp4'), poster: 'onboardingPoster', decorative: false, alt: 'How to plan a trip with TipidLitro' },
+  onboardingPoster: { kind: 'photo', ratio: 390 / 844, source: require('../../assets/media/photos/onboarding-poster.jpg'), alt: '' },
   aboutTeamPhoto: { kind: 'photo', ratio: 3 / 2, source: null, alt: 'The TipidLitro team' },
   pricesBanner: { kind: 'photo', ratio: 4, source: require('../../assets/media/photos/prices-banner.jpg'), alt: '' },
   stationsBanner: { kind: 'photo', ratio: 4, source: require('../../assets/media/photos/stations-banner.jpg'), alt: '' },

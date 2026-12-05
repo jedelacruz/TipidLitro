@@ -1,6 +1,5 @@
 // Fuel Prices (port of public/js/views/prices.js): official DOE prices by region in four views —
 // this week, history, by city & brand, and weekly adjustments. Any past week back to 2017 can be opened.
-import { MediaImage } from '../../components/media';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useEffect, useState } from 'react';
@@ -86,8 +85,7 @@ export default function Prices() {
 
   return (
     <Screen onRefresh={load} refreshing={false}>
-      <PageHeader title="Fuel prices" help="prices" subtitle="Official DOE pump prices, this week and every week back to 2017." />
-      <MediaImage slot="pricesBanner" />
+      <PageHeader title="Fuel prices" help="prices" mascot="happy" subtitle="Official DOE pump prices, this week and every week back to 2017." />
       <Row between>
         <Row gap={0} style={{ flex: 1 }}>
           <Txt variant="small" tone="muted">{status?.doe?.checkedAt ? `Checked DOE ${fmt.ago(status.doe.checkedAt)}` : 'Checks DOE every hour'}</Txt>

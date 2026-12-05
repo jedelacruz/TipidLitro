@@ -44,7 +44,7 @@ export default function Onboarding() {
           </Pressable>
         </View>
         <View style={{ position: 'absolute', width: 260, height: 260, borderRadius: 999, borderWidth: 2, borderColor: 'rgba(255,255,255,0.5)', top: -60, right: -80 }} />
-        {hasVideo ? <View style={{ width: '86%' }}><MediaVideo slot="onboardingVideo" /></View>
+        {hasVideo ? <View style={{ height: '84%', aspectRatio: 390 / 844, marginTop: 12 }}><MediaVideo slot="onboardingVideo" style={{ width: '100%', height: '100%', borderRadius: 18 }} /></View>
           : <Mascot key={i} state={s.mascot} size={200} motion="pop" />}
         <View style={{ position: 'absolute', left: -40, right: -40, bottom: -150, height: 210, borderRadius: 999, backgroundColor: t.bg }} />
       </View>
