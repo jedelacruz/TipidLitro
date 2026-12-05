@@ -51,7 +51,7 @@ Your color system is now the app palette (`design/tokens.json`, then `npm run to
 | `landingPhoneScreen1` (2, 3 spare) | empty: hidden | Landing hero, a phone frame next to the scene | `public/media/photos/landing-phone-screen-1.*` | 9:19 | 1080 × 2280 |
 | `landingHeroPhoto` | empty: the drawn road scene shows | Landing hero (replaces the scene) | `public/media/photos/landing-hero-photo.*` | 16:10 | 1600 × 1000 |
 | `landingVideo` (+ `landingVideoPoster`) | empty: a live "checked against DOE" card shows | Landing, "Prices you can trust" | `public/media/videos/landing-video.{mp4,webm}` | 16:9 | 1920 × 1080 |
-| `onboardingVideo` (+ `onboardingPoster`) | **added**: a ~23 s walkthrough recorded from the app at phone size (plan a trip → result → stations list and map → prices) | Help, "Watch how it works"; last mobile onboarding slide | `public/media/videos/onboarding-video.mp4` (mobile: `mobile/assets/media/videos/onboarding-video.mp4`) | 390:844 (portrait) | 390 × 844 MP4, 1.8 MB |
+| `onboardingVideo` (+ `onboardingPoster`) | **added**, two versions recorded from the app: the website gets a landscape walkthrough (landing → trip result → satellite → stations → prices); the app gets a phone-size one | Help, "Watch how it works" (web and app) | web: `public/media/videos/onboarding-video.mp4` (16:9, 1280 × 720, 4.7 MB); app: `mobile/assets/media/videos/onboarding-video.mp4` (390 × 844, 1.8 MB) | 16:9 / portrait | MP4 (H.264) |
 | `aboutTeamPhoto` | empty: hidden (web and app) | Help, "Who made this" | `public/media/photos/about-team-photo.*` | 3:2 | 1500 × 1000 |
 | `authPanelImage` | empty: Litro greets you instead | Sign in / sign up orange panel | `public/media/photos/auth-panel-image.*` | 4:5 | 960 × 1200 |
 

@@ -1206,4 +1206,4 @@ body[data-route="signin"], body[data-route="signup"] { padding-bottom: 0; }
 .brand-badge:has(img) { background: #FFFFFF !important; border: 1px solid var(--hairline); padding: 3px; }
 .price-pin .pp .bb.logo { background: #FFFFFF; padding: 1px; }
 .price-pin .pp .bb.logo img { width: 100%; height: 100%; object-fit: contain; display: block; }
-.about-video .media { max-width: 300px; margin: 0 auto; }
+
