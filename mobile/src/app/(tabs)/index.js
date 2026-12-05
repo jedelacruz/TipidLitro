@@ -2,26 +2,25 @@
 // plain-language peso answer, with breakdown, history, hills, weather and comparison in tabs.
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, PanResponder, Pressable, ScrollView, View } from 'react-native';
+import { Animated, PanResponder, Pressable, ScrollView, View } from 'react-native';
 import MapView, { Circle, Marker, Polyline } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BarChart, LineChart } from '../../components/charts';
 import { Mascot, MediaVideo, VehicleIcon, vehicleIconName } from '../../components/media';
 import { DepartureField, OpenInSheet, PlacePicker, PriceStrip, UpdateBanner } from '../../components/shared';
 import {
-  AlertBox, Badge, Btn, Card, ChatFab, Chip, Field, Icon, Input, PageHeader, PressScale, Row, Section, SectionTitle, Seg, Select, Sheet, Skeleton, Stat, StatGrid, StepLabel, Tabs, Term, Tip, Toggle, Txt, toast,
+  AlertBox, Badge, Btn, Card, ChatFab, Chip, RiseIn, Field, Icon, Input, PageHeader, PressScale, Row, Section, SectionTitle, Seg, Select, Sheet, Skeleton, Stat, StatGrid, StepLabel, Tabs, Term, Tip, Toggle, Txt, toast,
 } from '../../components/ui';
 import { api, getServer, prefs } from '../../lib/api';
 import { useApp } from '../../lib/app-context';
 import { fmt, PRODUCT_LABELS } from '../../lib/format';
-import { MASCOT_NAME } from '../../lib/media';
+import { MASCOT_NAME, MEDIA } from '../../lib/media';
 import { copyText, shareText } from '../../lib/nav';
 import { FONT, MOTION, RADII, useReducedMotion, useTheme } from '../../lib/theme';
 
 // Vehicle picker categories (tiles are filtered by these), same as the web.
 const VEH_CATS = [['moto', 'Motorcycle'], ['car', 'Car & SUV'], ['puv', 'Jeepney & van'], ['ev', 'Electric'], ['mine', 'My garage']];
 const catOf = (p) => (p.fuel_type === 'electric' ? 'ev' : ['motorcycle', 'tricycle'].includes(p.category) ? 'moto' : ['car', 'suv', 'mpv', 'pickup'].includes(p.category) ? 'car' : 'puv');
-const DRAWER = Easing.bezier(0.32, 0.72, 0, 1);
 const TWO_WHEEL = ['motorcycle', 'tricycle'];
 const CODING_CATS = ['car', 'suv', 'mpv', 'pickup', 'van'];
 const MANILA = { latitude: 14.5995, longitude: 120.9842, latitudeDelta: 0.35, longitudeDelta: 0.35 };
@@ -66,14 +65,15 @@ function ResultCard({ R, r }) {
   const total = useCountUp(r.totalCost);
   const what = R.extras.total ? 'total trip cost' : `${u === 'kWh' ? 'electricity' : 'fuel'} cost${R.roundTrip ? ', round trip' : ''}`;
   return (
-    <Card>
-      <Card tone="well" style={{ gap: 4 }}>
-        <Txt variant="small" tone="muted" bold numberOfLines={2}>{`${R.points[0].label || 'Start'} to ${R.points[R.points.length - 1].label || 'Destination'}`}</Txt>
-        <Txt accessibilityLabel={`${fmt.peso(r.totalCost)} ${what}`} numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: FONT.monoSemi, fontSize: 40, lineHeight: 46, letterSpacing: -1.5, color: t.text }}>
-          <Txt style={{ fontFamily: FONT.monoSemi, fontSize: 40, lineHeight: 46, color: t.brandStrong }}>₱</Txt>{fmt.num(total, 2)}
+    <Card tone="raised" style={{ padding: 18, gap: 14 }}>
+      <View style={{ gap: 4, paddingRight: 84 }}>
+        <Txt variant="tiny" tone="muted" bold numberOfLines={2} style={{ letterSpacing: 0.4 }}>{`${R.points[0].label || 'Start'} to ${R.points[R.points.length - 1].label || 'Destination'}`.toUpperCase()}</Txt>
+        <Txt accessibilityLabel={`${fmt.peso(r.totalCost)} ${what}`} numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: FONT.display, fontSize: 48, lineHeight: 52, letterSpacing: -1.5, color: t.text, fontVariant: ['tabular-nums'] }}>
+          <Txt style={{ fontFamily: FONT.display, fontSize: 48, lineHeight: 52, color: t.brandStrong }}>₱</Txt>{fmt.num(total, 2)}
         </Txt>
         <Txt variant="small" tone="muted" bold>{what}</Txt>
-      </Card>
+      </View>
+      <Mascot state={R.routes.length > 1 && r === R.routes[R.recommendedIndex] ? 'celebrate' : 'happy'} size={84} motion="pop" style={{ position: 'absolute', right: 10, top: 8 }} />
       <StatGrid>
         <Stat k={u === 'kWh' ? 'Energy' : 'Fuel'} v={`${fmt.num(r.liters, 2)} ${u}`} />
         <Stat k="Distance" v={`${r.distanceKm} km`} />
@@ -94,6 +94,7 @@ export default function Planner() {
   const scrollRef = useRef(null);
   const [resultsY, setResultsY] = useState(0);
   const [vehCat, setVehCat] = useState(null);
+  const [mapStyle, setMapStyle] = useState('street');
 
   // ---------------------------------------------------------- bottom sheet over a full-height map
   const [areaH, setAreaH] = useState(0);
@@ -102,7 +103,8 @@ export default function Planner() {
   const snapY = useCallback((st) => (st === 'full' ? insets.top + 8 : st === 'half' ? Math.round(areaH * 0.42) : Math.max(insets.top + 8, areaH - 196)), [areaH, insets.top]);
   const goSnap = useCallback((st) => {
     setSnap(st);
-    Animated.timing(sheetY, { toValue: snapY(st), duration: reduce ? 0 : MOTION.duration.sheet, easing: DRAWER, useNativeDriver: true }).start();
+    if (reduce) sheetY.setValue(snapY(st));
+    else Animated.spring(sheetY, { toValue: snapY(st), ...MOTION.spring.sheet, useNativeDriver: true }).start();
   }, [sheetY, snapY, reduce]);
   useEffect(() => { if (areaH) sheetY.setValue(snapY(snap)); }, [areaH]); // eslint-disable-line react-hooks/exhaustive-deps
   const [drag] = useState(() => ({ start: 0 })); // mutable drag state (not used for rendering)
@@ -337,7 +339,7 @@ export default function Planner() {
     <View style={{ flex: 1, backgroundColor: t.bg }} onLayout={(e) => setAreaH(e.nativeEvent.layout.height)}>
       {/* Full-height map behind the sheet */}
       <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
-        <MapView ref={mapRef} style={{ flex: 1 }} initialRegion={initialRegion} userInterfaceStyle={t.dark ? 'dark' : 'light'} showsUserLocation={Boolean(location)}
+        <MapView ref={mapRef} style={{ flex: 1 }} initialRegion={initialRegion} mapType={mapStyle === 'satellite' ? 'hybrid' : 'standard'} userInterfaceStyle={t.dark ? 'dark' : 'light'} showsUserLocation={Boolean(location)}
           onPress={(e) => { const c = e.nativeEvent.coordinate; setPoint(firstEmpty(), { lat: c.latitude, lng: c.longitude, label: null }, true); }}>
           {R ? R.routes.map((route, i) => (
             <Polyline key={`${i}-${i === selected}`} coordinates={route.geometry.map(([lng, lat]) => ({ latitude: lat, longitude: lng }))}
@@ -349,14 +351,18 @@ export default function Planner() {
           ) : null))}
           {range ? <Circle center={ll(range.center)} radius={range.radiusM} strokeColor={t.brand} fillColor={`${t.brand}22`} strokeWidth={2} /> : null}
         </MapView>
-        <View pointerEvents="none" style={{ position: 'absolute', left: 12, top: insets.top + 12, backgroundColor: t.surface, borderRadius: 99, paddingHorizontal: 12, paddingVertical: 6, boxShadow: t.raiseSm }}>
+        <View pointerEvents="none" style={{ position: 'absolute', left: 12, top: insets.top + 12, backgroundColor: t.card, borderRadius: 99, paddingHorizontal: 12, paddingVertical: 6, borderWidth: 1, borderColor: t.hairline }}>
           <Txt variant="tiny" tone="muted">{mapPoints.length < 2 ? 'Tap the map to set A and B' : 'Drag the pins to adjust'}</Txt>
+        </View>
+        {/* Street (default) or satellite imagery with labels */}
+        <View style={{ position: 'absolute', right: 12, top: insets.top + 8 }}>
+          <Seg value={mapStyle} onChange={setMapStyle} items={[['street', 'Street', 'map'], ['satellite', 'Satellite', 'globe']]} />
         </View>
       </View>
       <ChatFab />
 
       {/* The sheet */}
-      <Animated.View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: Math.max(0, areaH - insets.top - 8), transform: [{ translateY: sheetY }], backgroundColor: t.bg, borderTopLeftRadius: RADII.lg, borderTopRightRadius: RADII.lg, boxShadow: t.raiseLg }}>
+      <Animated.View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: Math.max(0, areaH - insets.top - 8), transform: [{ translateY: sheetY }], backgroundColor: t.bg, borderTopLeftRadius: RADII.lg, borderTopRightRadius: RADII.lg, boxShadow: '0 -10px 30px rgba(6, 30, 30, 0.18)', borderTopWidth: 1, borderColor: t.line }}>
         <View {...pan.panHandlers}>
           <Pressable accessibilityRole="button" accessibilityLabel={snap === 'full' ? 'Show more of the map' : 'Show more of the trip panel'} accessibilityState={{ expanded: snap === 'full' }}
             onPress={() => goSnap(snap === 'peek' ? 'half' : snap === 'half' ? 'full' : 'peek')} style={{ height: 30, alignItems: 'center', justifyContent: 'center' }}>
@@ -369,25 +375,25 @@ export default function Planner() {
       <PriceStrip />
       {!welcomed && !result ? (
         <Card tone="welcome" style={{ overflow: 'hidden' }}>
-          <MediaVideo slot="heroVideo" />
-          <Row gap={12}><Mascot state="wave" size={52} /><Txt variant="h3" style={{ flex: 1 }}>Welcome to TipidLitro</Txt></Row>
+          {MEDIA.heroVideo.source || MEDIA.heroPhoto.source ? <MediaVideo slot="heroVideo" /> : null}
+          <Row gap={12}><Mascot state="wave" size={72} motion="rock" /><Txt variant="h3" style={{ flex: 1 }}>Welcome to TipidLitro</Txt></Row>
           <Txt tone="muted">Get your trip’s fuel cost in 3 steps:</Txt>
           <Txt>1. Where you’re starting (or use your location){'\n'}2. Where you’re going{'\n'}3. Your vehicle, then tap <Txt bold>Calculate cost</Txt></Txt>
           <Btn small title="Got it" onPress={() => { setWelcomed(true); prefs.set('welcomed', true); }} />
         </Card>
       ) : null}
 
-      {/* Form */}
-      <Card>
+      {/* Form: controls straight on the base color (neumorphic), like the web */}
+      <Card tone="flat" style={{ gap: 12 }}>
         <StepLabel n={1}>Where?</StepLabel>
         {points.map((p, i) => {
           const last = i === points.length - 1;
           return (
             <Row key={i} gap={8}>
-              <View style={{ width: 28, height: 28, borderRadius: 99, backgroundColor: i === 0 ? t.brand : last ? t.text : t.muted, alignItems: 'center', justifyContent: 'center', boxShadow: t.raiseSm }}>
-                <Txt variant="tiny" bold style={{ color: i === 0 ? t.brandInk : t.bg }}>{i === 0 ? 'A' : last ? 'B' : i}</Txt>
+              <View style={{ width: 30, height: 30, borderRadius: 9, backgroundColor: i === 0 ? t.brand : last ? t.teal : t.surface2, alignItems: 'center', justifyContent: 'center' }}>
+                <Txt variant="tiny" style={{ fontFamily: FONT.displayBlack, color: i === 0 ? t.brandInk : last ? t.onTeal : t.text }}>{i === 0 ? 'A' : last ? 'B' : i}</Txt>
               </View>
-              <Pressable accessibilityRole="button" accessibilityLabel={i === 0 ? 'Starting point' : last ? 'Destination' : `Stop ${i}`} onPress={() => setPicker(i)} style={{ flex: 1, borderWidth: 1, borderColor: t.edge, borderRadius: RADII.sm, paddingHorizontal: 12, minHeight: 44, justifyContent: 'center', backgroundColor: t.well, boxShadow: t.insetSm }}>
+              <Pressable accessibilityRole="button" accessibilityLabel={i === 0 ? 'Starting point' : last ? 'Destination' : `Stop ${i}`} onPress={() => setPicker(i)} style={{ flex: 1, borderWidth: 1, borderColor: t.edge, borderRadius: 999, paddingHorizontal: 18, minHeight: 48, justifyContent: 'center', backgroundColor: t.well, boxShadow: t.insetSm }}>
                 <Txt numberOfLines={1} tone={p ? undefined : 'faint'}>{p?.label || (i === 0 ? 'Starting point (e.g. Cubao)' : last ? 'Destination (e.g. Tagaytay)' : 'Stop')}</Txt>
               </Pressable>
               {i === 0 ? <Pressable accessibilityLabel="Use my location" hitSlop={6} onPress={async () => { try { const loc = await locate(); setPoint(0, { ...loc, label: null }, true); mapRef.current?.animateToRegion({ latitude: loc.lat, longitude: loc.lng, latitudeDelta: 0.08, longitudeDelta: 0.08 }); } catch (e) { toast(e.message, 'error'); } }}><Icon name="locate" size={22} color={t.brandStrong} /></Pressable> : null}
@@ -403,16 +409,18 @@ export default function Planner() {
         {places.length ? <Row wrap gap={6}>{places.map((pl) => <Chip key={pl.name} label={pl.name} onPress={() => setPoint(firstEmpty(), { lat: pl.lat, lng: pl.lng, label: pl.label })} onRemove={() => { const list = places.filter((x) => x !== pl); setPlaces(list); prefs.set('places', list); }} />)}</Row> : null}
 
         <StepLabel n={2}>Vehicle</StepLabel>
-        <Seg value={cat} onChange={setVehCat} items={VEH_CATS.filter(([k]) => k !== 'mine' || myVehicles.length)} />
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 4, paddingHorizontal: 2 }}>
+          {VEH_CATS.filter(([k]) => k !== 'mine' || myVehicles.length).map(([k, label]) => <Chip key={k} label={label} on={k === cat} onPress={() => setVehCat(k)} />)}
+        </ScrollView>
         <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
           {vehTiles.map((v) => {
             const on = v.key === vehicleKey;
             return (
               <PressScale key={v.key} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${v.name}, ${v.eco}`} onPress={() => chooseVehicle(v.key)}
-                style={{ width: '31%', flexGrow: 1, minHeight: 96, padding: 10, gap: 4, borderRadius: RADII.md, borderWidth: 1, borderColor: on ? t.brandEdge : t.hairline, backgroundColor: on ? t.brandSoft : t.surface, boxShadow: on ? t.insetSm : t.raiseSm }}>
-                <VehicleIcon name={v.icon} color={on ? t.brandStrong : t.muted} width={38} />
-                <Txt variant="tiny" bold numberOfLines={2}>{v.name}</Txt>
-                <Txt mono variant="tiny" tone="muted">{v.eco}</Txt>
+                style={{ width: '31%', flexGrow: 1, minHeight: 104, padding: 11, gap: 4, borderRadius: 20, borderWidth: 1, borderColor: on ? t.brandEdge : t.line, backgroundColor: on ? t.brand : t.surface, boxShadow: on ? t.neuInsetBrand : t.neuRaiseSm }}>
+                <VehicleIcon name={v.icon} color={on ? t.brandInk : t.text} width={38} />
+                <Txt variant="tiny" bold numberOfLines={2} style={on ? { color: t.brandInk } : null}>{v.name}</Txt>
+                <Txt variant="tiny" style={{ color: on ? '#3A1A05' : t.muted }}>{v.eco}</Txt>
               </PressScale>
             );
           })}
@@ -441,8 +449,8 @@ export default function Planner() {
         ) : null}
 
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: moreOpen }} onPress={() => setMoreOpen(!moreOpen)}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 46, paddingHorizontal: 12, borderRadius: RADII.md, borderWidth: 1, borderColor: t.hairline, backgroundColor: moreOpen ? t.well : t.surface, boxShadow: moreOpen ? t.insetSm : t.raiseSm }}>
-          <Icon name={moreOpen ? 'up' : 'down'} color={t.muted} />
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, paddingHorizontal: 18, borderRadius: 999, borderWidth: 1, borderColor: t.line, backgroundColor: t.surface, boxShadow: moreOpen ? t.neuInsetSm : t.neuRaiseSm }}>
+          <Icon name={moreOpen ? 'up' : 'down'} color={t.brandStrong} />
           <Txt bold>More options</Txt><Txt tone="faint" style={{ flex: 1 }}>(optional)</Txt>
           {changedCount ? <Badge label={`${changedCount} set`} tone="brand" /> : null}
         </Pressable>
@@ -486,9 +494,9 @@ export default function Planner() {
 
       <View onLayout={(e) => setResultsY(e.nativeEvent.layout.y)} style={{ gap: 16 }}>
         {busy && !result ? (
-          <Card accessibilityLabel={`${MASCOT_NAME} is working out your trip cost`}>
-            <Card tone="well"><Row gap={14}><Mascot state="thinking" size={56} /><View style={{ flex: 1, gap: 10 }}><Txt variant="small" tone="muted">Finding routes and checking prices, hills and weather…</Txt><Skeleton width="70%" height={34} /></View></Row></Card>
-            <StatGrid>{[0, 1, 2, 3].map((k) => <View key={k} style={{ flexGrow: 1, flexBasis: '46%', gap: 8, padding: 11, borderRadius: RADII.md, backgroundColor: t.surface, boxShadow: t.raiseSm }}><Skeleton width="50%" height={10} /><Skeleton width="80%" height={18} /></View>)}</StatGrid>
+          <Card tone="raised" accessibilityLabel={`${MASCOT_NAME} is working out your trip cost`}>
+            <Card tone="flat"><Row gap={14}><Mascot state="thinking" size={64} motion="float" /><View style={{ flex: 1, gap: 10 }}><Txt variant="small" tone="muted">Finding routes and checking prices, hills and weather…</Txt><Skeleton width="70%" height={34} /></View></Row></Card>
+            <StatGrid>{[0, 1, 2, 3].map((k) => <View key={k} style={{ flexGrow: 1, flexBasis: '46%', gap: 8, padding: 11, borderRadius: 14, backgroundColor: t.bg, borderWidth: 1, borderColor: t.line, boxShadow: t.neuInsetSm }}><Skeleton width="50%" height={10} /><Skeleton width="80%" height={18} /></View>)}</StatGrid>
           </Card>
         ) : null}
         {error ? <AlertBox level="danger" text={`${error} Check both places and try again.`} /> : null}
@@ -564,13 +572,13 @@ export default function Planner() {
                 const d = Math.round((x.totalCost - rec.totalCost) * 100) / 100;
                 const on = i === selected;
                 return (
-                  <PressScale key={i} accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={() => setSelected(i)}
-                    style={{ width: 158, padding: 11, borderRadius: RADII.md, borderWidth: 1, borderColor: on ? t.brandEdge : t.hairline, backgroundColor: on ? t.brandSoft : t.surface, gap: 4, boxShadow: on ? t.insetSm : t.raiseSm }}>
+                  <RiseIn key={i} delay={i * 40}><PressScale accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={() => setSelected(i)}
+                    style={{ width: 158, padding: 12, borderRadius: RADII.md, borderWidth: on ? 2 : 1, borderColor: on ? t.brand : t.hairline, backgroundColor: t.card, gap: 4, boxShadow: t.flatCard }}>
                     <Row wrap gap={4}>{x.tags.map((tg) => <Badge key={tg} label={tg} tone={tg === 'recommended' ? 'brand' : tg === 'cheapest' ? 'green' : 'gray'} />)}{x.motorwayIssue ? <Badge label="expressway" tone="red" /> : null}</Row>
                     <Txt mono bold style={{ fontSize: 17, lineHeight: 22 }}>{fmt.peso(x.totalCost)}</Txt>
                     <Txt variant="tiny" tone="muted">{x.distanceKm} km · {fmt.dur(x.durationMin)}</Txt>
                     {x !== rec ? <Txt variant="tiny" bold tone={d < 0 ? 'down' : d > 0 ? 'up' : 'muted'}>{d === 0 ? 'Same cost' : `${d < 0 ? '▼' : '▲'} ${fmt.peso(Math.abs(d))} vs recommended`}</Txt> : null}
-                  </PressScale>
+                  </PressScale></RiseIn>
                 );
               })}
             </ScrollView>

@@ -51,7 +51,7 @@ export default function Settings() {
       </Section>
 
       <Section title="Appearance" icon="sun">
-        <Seg value={themePref} onChange={setTheme} items={[['system', 'Automatic'], ['light', 'Light'], ['dark', 'Dark']]} />
+        <Seg value={themePref} onChange={setTheme} items={[['light', 'Light'], ['dark', 'Dark'], ['system', 'Follow system']]} />
       </Section>
 
       <Section title="Account" icon="user">

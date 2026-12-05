@@ -3,12 +3,14 @@
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, prefs } from '../lib/api';
 import { useApp } from '../lib/app-context';
 import { fmt } from '../lib/format';
 import { coordinatesText, copyText, navApps, openUrl, shareGpx } from '../lib/nav';
-import { useTheme } from '../lib/theme';
+import { FONT, useTheme } from '../lib/theme';
+import { Mascot } from './media';
 import { AlertBox, Btn, Chip, Icon, Input, Row, SectionTitle, Sheet, Txt } from './ui';
 
 /** Search a place (Photon via the server), use GPS, or pick a saved place. onPick({ lat, lng, label }) */
@@ -94,28 +96,97 @@ export function UpdateBanner() {
   );
 }
 
-/** Sign-in / register sheet, opened by requireAuth() from anywhere. */
+/**
+ * Sign in / create account: a full screen (same layout as the website's #/signin and #/signup), opened by
+ * requireAuth() from anywhere. Orange header where Litro greets you, then the form with visible labels,
+ * a show/hide password toggle, checks when you leave a field, and API errors explained inline.
+ */
+const BENEFITS = [['car', 'My Garage', 'Your vehicles with your own km/L and tank size.'], ['bell', 'Price alerts', 'A notification when DOE prices cross your limit.'], ['save', 'Saved trips', 'Reprice your usual trips with this week\'s prices.']];
+function friendlyAuthError(e, mode) {
+  if (e.offline) return e.message;
+  if (e.status === 401) return 'That email and password don\'t match an account. Check them and try again, or create an account.';
+  if (e.status === 409) return 'There\'s already an account with this email. Sign in instead.';
+  if (e.status === 429) return 'Too many tries in a short time. Wait a few minutes, then try again.';
+  if (e.status === 400) return e.message;
+  return `${mode === 'register' ? 'Creating your account' : 'Signing in'} didn't work this time (${e.message}). Try again in a moment.`;
+}
 export function AuthSheet() {
+  const t = useTheme();
+  const insets = useSafeAreaInsets();
   const { authOpen, closeAuth, signIn } = useApp();
   const [mode, setMode] = useState('login');
   const [name, setName] = useState(''); const [email, setEmail] = useState(''); const [password, setPassword] = useState('');
+  const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false); const [error, setError] = useState(null);
-  useEffect(() => { if (authOpen) { setError(null); setPassword(''); } }, [authOpen]);
+  const [errs, setErrs] = useState({});
+  useEffect(() => { if (authOpen) { setError(null); setPassword(''); setErrs({}); } }, [authOpen]);
+  const register = mode === 'register';
+  const rules = {
+    name: () => (register && !name.trim() ? 'Enter your name.' : ''),
+    email: () => (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ? 'Enter an email like you@example.com.' : ''),
+    password: () => (!password ? 'Enter your password.' : register && password.length < 8 ? 'Use at least 8 characters.' : ''),
+  };
+  const check = (k) => { const m = rules[k](); setErrs((cur) => ({ ...cur, [k]: m })); return !m; };
   const submit = async () => {
+    const ok = ['name', 'email', 'password'].map(check).every(Boolean);
+    if (!ok) return;
     setBusy(true); setError(null);
-    try { await signIn({ mode, name, email, password }); } catch (e) { setError(e.message); }
+    try { await signIn({ mode, name: name.trim(), email: email.trim(), password }); } catch (e) { setError(friendlyAuthError(e, mode)); }
     setBusy(false);
   };
+  const field = (k, label, input, hint) => (
+    <View style={{ gap: 6 }}>
+      <Txt variant="small" bold>{label}</Txt>
+      {input}
+      {errs[k] ? <Txt variant="small" tone="red">{errs[k]}</Txt> : hint ? <Txt variant="tiny" tone="faint">{hint}</Txt> : null}
+    </View>
+  );
   return (
-    <Sheet visible={authOpen} onClose={closeAuth} title={mode === 'login' ? 'Sign in to TipidLitro' : 'Create an account'}>
-      <Txt tone="muted" variant="small">The same account works on the website and the app. It lets you save vehicles, trips, fill-ups, a budget and price alerts.</Txt>
-      {mode === 'register' ? <Input value={name} onChangeText={setName} placeholder="Your name" autoComplete="name" /> : null}
-      <Input value={email} onChangeText={setEmail} placeholder="Email" autoCapitalize="none" keyboardType="email-address" autoComplete="email" />
-      <Input value={password} onChangeText={setPassword} placeholder="Password (at least 8 characters)" secureTextEntry autoComplete={mode === 'login' ? 'password' : 'new-password'} />
-      {error ? <AlertBox level="danger" text={error} /> : null}
-      <Btn title="Continue" variant="primary" block loading={busy} onPress={submit} />
-      <Btn title={mode === 'login' ? 'New here? Create an account' : 'Have an account? Sign in'} variant="ghost" block onPress={() => setMode(mode === 'login' ? 'register' : 'login')} />
-    </Sheet>
+    <Modal visible={authOpen} animationType="slide" onRequestClose={closeAuth}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: t.bg }}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom + 24 }}>
+          <View style={{ backgroundColor: '#FF681F', paddingTop: insets.top + 6, paddingHorizontal: 20, paddingBottom: 46, overflow: 'hidden' }}>
+            <Row between>
+              <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={closeAuth} hitSlop={10} style={{ width: 44, height: 44, borderRadius: 99, backgroundColor: 'rgba(255,255,255,0.9)', alignItems: 'center', justifyContent: 'center' }}><Icon name="x" color="#111111" /></Pressable>
+            </Row>
+            <Row gap={8} align="flex-end" style={{ marginTop: 4 }}>
+              <Text style={{ flex: 1, fontFamily: FONT.displayBlack, fontSize: 28, lineHeight: 31, color: '#004B4B', letterSpacing: -0.6 }}>{register ? 'Your trips, vehicles and alerts in one place.' : 'Welcome back.'}</Text>
+              <Mascot state={register ? 'happy' : 'wave'} size={112} motion="rock" />
+            </Row>
+            <View style={{ position: 'absolute', left: -40, right: -40, bottom: -170, height: 210, borderRadius: 999, backgroundColor: t.bg }} />
+          </View>
+          <View style={{ paddingHorizontal: 20, gap: 14 }}>
+            <Txt variant="h1" style={{ fontFamily: FONT.displayBlack, fontSize: 32, lineHeight: 36 }} accessibilityRole="header">{register ? 'Create account' : 'Sign in'}</Txt>
+            <Txt tone="muted">{register ? 'Free. Only your name, email and a password. The same account works on the website.' : 'Use the email and password you signed up with (website or app).'}</Txt>
+            {register ? field('name', 'Your name', <Input value={name} onChangeText={(v) => { setName(v); if (errs.name) check('name'); }} onBlur={() => name && check('name')} autoComplete="name" textContentType="name" />) : null}
+            {field('email', 'Email', <Input value={email} onChangeText={(v) => { setEmail(v); if (errs.email) check('email'); }} onBlur={() => email && check('email')} autoCapitalize="none" keyboardType="email-address" autoComplete="email" textContentType="emailAddress" />)}
+            {field('password', 'Password', (
+              <View>
+                <Input value={password} onChangeText={(v) => { setPassword(v); if (errs.password) check('password'); }} onBlur={() => password && check('password')} secureTextEntry={!show}
+                  autoComplete={register ? 'new-password' : 'password'} textContentType={register ? 'newPassword' : 'password'} style={{ paddingRight: 56 }} />
+                <Pressable accessibilityRole="button" accessibilityLabel={show ? 'Hide password' : 'Show password'} onPress={() => setShow(!show)} hitSlop={8} style={{ position: 'absolute', right: 6, top: 2, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+                  <Icon name={show ? 'eyeoff' : 'eye'} color={t.muted} />
+                </Pressable>
+              </View>
+            ), register ? 'At least 8 characters.' : null)}
+            {error ? <AlertBox level="danger" text={error} /> : null}
+            <Btn title={register ? 'Create account' : 'Sign in'} variant="primary" block loading={busy} onPress={submit} />
+            <Pressable accessibilityRole="button" onPress={() => { setMode(register ? 'login' : 'register'); setErrs({}); setError(null); }} style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
+              <Txt variant="small" tone="muted">{register ? 'Have an account? ' : 'New to TipidLitro? '}<Txt variant="small" tone="brand" bold>{register ? 'Sign in' : 'Create an account'}</Txt></Txt>
+            </Pressable>
+            {register ? <Txt variant="tiny" tone="faint" style={{ textAlign: 'center' }}>The first account becomes the admin.</Txt> : null}
+            <View style={{ gap: 10, marginTop: 6 }}>
+              {BENEFITS.map(([ic, title, text]) => (
+                <Row key={title} gap={12} align="flex-start">
+                  <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: t.teal, alignItems: 'center', justifyContent: 'center' }}><Icon name={ic} size={18} color={t.onTeal} /></View>
+                  <View style={{ flex: 1 }}><Txt bold>{title}</Txt><Txt variant="small" tone="muted">{text}</Txt></View>
+                </Row>
+              ))}
+            </View>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </Modal>
   );
 }
 

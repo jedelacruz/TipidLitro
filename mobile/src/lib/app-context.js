@@ -34,7 +34,7 @@ export async function enableNotifications() {
 export function AppProvider({ children }) {
   const system = useColorScheme();
   const [ready, setReady] = useState(false);
-  const [themePref, setThemePref] = useState('system');
+  const [themePref, setThemePref] = useState('light'); // light by default; dark or "follow system" from Settings
   const [user, setUser] = useState(null);
   const [presets, setPresets] = useState([]);
   const [status, setStatus] = useState(null);
@@ -66,7 +66,7 @@ export function AppProvider({ children }) {
   useEffect(() => {
     (async () => {
       setServerState(await initApi());
-      setThemePref(await prefs.get('theme', 'system'));
+      setThemePref(await prefs.get('theme', 'light'));
       setOnboarded(await prefs.get('onboarded', false));
       await loadBasics();
       setReady(true);

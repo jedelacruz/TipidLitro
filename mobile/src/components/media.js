@@ -1,11 +1,11 @@
 // Illustrations, vehicle icons, mascot and photo/video slots (mirrors the web's lib.js + media.js).
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useMemo, useState } from 'react';
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import { ILLUSTRATIONS, PLACEHOLDERS, VEHICLES } from '../lib/illustrations';
-import { MASCOT, MEDIA } from '../lib/media';
-import { RADII, useReducedMotion, useTheme } from '../lib/theme';
+import { BRAND_BADGES, MASCOT, MEDIA } from '../lib/media';
+import { FONT, RADII, pinColors, useReducedMotion, useTheme } from '../lib/theme';
 
 /** Fill the {{token|#fallback}} color placeholders with the current theme. */
 const paint = (xml, t) => xml.replace(/\{\{(\w+)\|(#[0-9a-fA-F]{3,8})\}\}/g, (_, k, fb) => t[k] || fb);
@@ -39,14 +39,38 @@ export function vehicleIconName({ slug = '', category, fuel }) {
   return ['mpv', 'pickup', 'van', 'truck'].includes(category) ? category : 'custom';
 }
 
-/** The mascot in a given state: your PNG from lib/media.js, or the labeled placeholder. */
-export function Mascot({ state = 'idle', size = 48, style }) {
+/** Gentle mascot motion on the native thread: float (bob), rock (like waving) or pop (springs in once). */
+function useMascotMotion(motion) {
+  const reduce = useReducedMotion();
+  const [v] = useState(() => new Animated.Value(motion === 'pop' ? 0 : 0.5));
+  useEffect(() => {
+    if (!motion || reduce) { v.setValue(motion === 'pop' ? 1 : 0.5); return undefined; }
+    if (motion === 'pop') { Animated.spring(v, { toValue: 1, damping: 9, stiffness: 160, mass: 0.7, useNativeDriver: true }).start(); return undefined; }
+    const ms = motion === 'rock' ? 1300 : 2100;
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(v, { toValue: 1, duration: ms, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      Animated.timing(v, { toValue: 0, duration: ms, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [motion, reduce, v]);
+  if (!motion || reduce) return null;
+  if (motion === 'pop') return { opacity: v, transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) }] };
+  if (motion === 'rock') return { transform: [{ rotate: v.interpolate({ inputRange: [0, 1], outputRange: ['-5deg', '5deg'] }) }] };
+  return { transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [0, -6] }) }] };
+}
+
+/** The mascot in a given state: your art from lib/media.js, or the labeled placeholder. motion: float | rock | pop. */
+export function Mascot({ state = 'idle', size = 48, style, motion }) {
   const src = MASCOT[state];
-  if (src) return <Image source={src} style={[{ width: size, height: size }, style]} resizeMode="contain" accessibilityIgnoresInvertColors />;
+  const anim = useMascotMotion(motion);
+  const body = src
+    ? <Image source={src} style={{ width: size, height: size }} resizeMode="contain" accessibilityIgnoresInvertColors />
+    : <SvgXml xml={PLACEHOLDERS[`mascot-${state}`] || PLACEHOLDERS['mascot-idle']} width={size} height={size} />;
   return (
-    <View style={[{ width: size, height: size }, style]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <SvgXml xml={PLACEHOLDERS[`mascot-${state}`] || PLACEHOLDERS['mascot-idle']} width={size} height={size} />
-    </View>
+    <Animated.View style={[{ width: size, height: size }, style, anim]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {body}
+    </Animated.View>
   );
 }
 
@@ -109,4 +133,23 @@ export function MediaVideo({ slot, style }) {
     return p ? <MediaImage slot={p} style={style} /> : <Placeholder slot={m?.fallback || slot} ratio={m?.ratio || 16 / 9} style={style} />;
   }
   return <VideoInner m={m} slot={slot} style={style} />;
+}
+
+/** Station brand badge: the brand's free logo on a white tile, or colored initials. */
+export function BrandBadge({ brand, size = 42 }) {
+  const t = useTheme();
+  const b = BRAND_BADGES[brand] || BRAND_BADGES.Independent;
+  if (b.logo) {
+    return (
+      <View style={{ width: size, height: size, borderRadius: size * 0.28, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: t.hairline, padding: size * 0.08, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel={brand}>
+        <Image source={b.logo} style={{ width: '100%', height: '100%' }} resizeMode="contain" />
+      </View>
+    );
+  }
+  const [bg, ink] = pinColors(b.color);
+  return (
+    <View style={{ width: size, height: size, borderRadius: size * 0.28, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel={brand}>
+      <Text style={{ color: ink, fontFamily: FONT.displayBlack, fontSize: size * (b.initials.length > 2 ? 0.28 : 0.34), letterSpacing: -0.3 }}>{b.initials}</Text>
+    </View>
+  );
 }

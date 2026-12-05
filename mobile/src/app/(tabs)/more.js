@@ -11,10 +11,10 @@ function Item({ icon, title, sub, onPress, badge }) {
   const t = useTheme();
   return (
     <Pressable onPress={onPress} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, opacity: pressed ? 0.7 : 1 })}>
-      <View style={{ width: 38, height: 38, borderRadius: 10, backgroundColor: t.brandSoft, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} size={20} color={t.brandStrong} /></View>
+      <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: t.brand, borderWidth: 1, borderColor: t.brandEdge, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} size={20} color={t.brandInk} /></View>
       <View style={{ flex: 1 }}><Txt bold>{title}</Txt>{sub ? <Txt variant="small" tone="muted">{sub}</Txt> : null}</View>
       {badge ? <View style={{ backgroundColor: t.red, borderRadius: 99, minWidth: 20, height: 20, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' }}><Txt variant="tiny" bold style={{ color: '#fff' }}>{badge}</Txt></View> : null}
-      <Icon name="right" color={t.faint} />
+      <Icon name="right" color={t.brandStrong} />
     </Pressable>
   );
 }

@@ -1,20 +1,22 @@
 // Nearby stations (port of public/js/views/stations.js): OpenStreetMap stations with DOE brand price
 // ranges, community reports, and the real cost of driving to each one (fill-up + detour fuel).
-import { MediaImage } from '../../components/media';
+import { BrandBadge } from '../../components/media';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import MapView, { Circle, Marker } from 'react-native-maps';
 import { OpenInSheet, PlacePicker } from '../../components/shared';
 import {
-  AlertBox, Badge, Btn, Card, Empty, Field, Icon, Input, Loading, PageHeader, Row, Screen, Seg, Select, Sheet, Term, Txt, toast,
+  AlertBox, Badge, Btn, Card, Chip, Empty, Field, Icon, Input, Loading, PageHeader, Row, Screen, Seg, Select, Sheet, Term, Txt, toast,
 } from '../../components/ui';
 import { api, prefs } from '../../lib/api';
 import { useApp } from '../../lib/app-context';
 import { fmt, FUEL_PRODUCTS, PRODUCT_LABELS } from '../../lib/format';
-import { brandColor, pinColors, useTheme } from '../../lib/theme';
+import { FONT, useTheme } from '../../lib/theme';
 
 const CUBAO = { lat: 14.6199, lng: 121.0509, label: 'Cubao, Quezon City' };
-const RADII = [[1500, '1.5 km'], [3000, '3 km'], [5000, '5 km'], [10000, '10 km']];
+const RADII = [[1000, '1 km'], [3000, '3 km'], [5000, '5 km'], [10000, '10 km'], [15000, '15 km']];
+// Pin colors by place in the price range in view: green cheapest third, yellow middle, red priciest.
+const BANDS = { low: ['#1C7430', '#FFFFFF'], mid: ['#FFC857', '#111111'], high: ['#C0281C', '#FFFFFF'] };
 const deltaFor = (radius) => (radius / 1000 / 111) * 2.8;
 
 export default function Stations() {
@@ -38,6 +40,7 @@ export default function Stations() {
   const [report, setReport] = useState(null);
   const [tracks, setTracks] = useState(true);
   const [view, setView] = useState('list'); // list | map (saved per device)
+  const [mapStyle, setMapStyle] = useState('street'); // street (default) | satellite
   useEffect(() => { prefs.get('stationsView', 'list').then(setView).catch(() => {}); }, []);
 
   // Defaults follow the vehicle chosen in the planner.
@@ -78,6 +81,12 @@ export default function Stations() {
   const nearest = rows[0];
   const best = sorted.find((r) => r.total != null);
   const sel = rows.find((r) => r.osmId === selected);
+  // Price bands for pins and the "cheapest third" green price on cards.
+  const priced = rows.map((r) => r.price).filter((x) => x != null).sort((x, y) => x - y);
+  const lo = priced[0]; const hi = priced[priced.length - 1];
+  const band = (price) => { if (price == null || !(hi - lo >= 0.01)) return 'low'; const f = (price - lo) / (hi - lo); return f < 0.34 ? 'low' : f < 0.67 ? 'mid' : 'high'; };
+  const cheapCut = priced.length > 2 ? priced[Math.floor((priced.length - 1) / 3)] : null;
+  const cheap = (price) => cheapCut != null && price != null && price <= cheapCut;
 
   const useMine = async () => { try { const loc = await locate(); setCenter({ ...loc, label: 'Your location' }); } catch (e) { toast(e.message, 'error'); } };
   const focus = (s) => { setSelected(s.osmId); mapRef.current?.animateToRegion({ latitude: s.lat, longitude: s.lng, latitudeDelta: 0.012, longitudeDelta: 0.012 }); };
@@ -93,39 +102,47 @@ export default function Stations() {
   return (
     <Screen onRefresh={load} refreshing={false}>
       <PageHeader title="Nearby stations" help="stations" subtitle="The station that is really cheapest: the fill-up plus the fuel to get there and back." />
-      <MediaImage slot="stationsBanner" />
-      <Seg value={view} onChange={(v) => { setView(v); prefs.set('stationsView', v); }} items={[['list', 'List'], ['map', 'Map']]} />
+      <Seg block value={view} onChange={(v) => { setView(v); prefs.set('stationsView', v); }} items={[['list', 'List', 'list'], ['map', 'Map', 'map']]} />
       <Row gap={8}>
-        <Btn small variant="primary" icon="locate" title="Use my location" onPress={useMine} />
-        <Pressable onPress={() => setSearch(true)} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: t.border, borderRadius: 999, paddingHorizontal: 12, minHeight: 36, backgroundColor: t.surface }}>
-          <Icon name="search" size={16} color={t.faint} /><Txt variant="small" tone="faint" numberOfLines={1} style={{ flex: 1 }}>{center.label || 'Search an area (e.g. Makati)'}</Txt>
-        </Pressable>
+        <Btn variant="primary" icon="locate" title="Nearest" onPress={useMine} style={{ flex: 1 }} block />
+        <Btn icon="search" title="Search" onPress={() => setSearch(true)} style={{ flex: 1 }} block />
+      </Row>
+      <Row gap={6}>
+        <Icon name="shield" size={14} color={t.brandStrong} /><Txt variant="tiny" tone="brand" bold numberOfLines={1} style={{ flex: 1 }}>DOE official data · {center.label || 'Cubao, Quezon City'}</Txt>
       </Row>
 
-      {view === 'map' ? <View style={{ height: 520, borderRadius: 24, overflow: 'hidden', boxShadow: t.raise }}>
-        <MapView ref={mapRef} style={{ flex: 1 }} userInterfaceStyle={t.dark ? 'dark' : 'light'} showsUserLocation={Boolean(location)}
+      {view === 'map' ? <View style={{ height: 520, borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: t.hairline }}>
+        <MapView ref={mapRef} style={{ flex: 1 }} mapType={mapStyle === 'satellite' ? 'hybrid' : 'standard'} userInterfaceStyle={t.dark ? 'dark' : 'light'} showsUserLocation={Boolean(location)}
           initialRegion={{ latitude: center.lat, longitude: center.lng, latitudeDelta: deltaFor(radius), longitudeDelta: deltaFor(radius) }}
           onLongPress={(e) => { const c = e.nativeEvent.coordinate; setCenter({ lat: c.latitude, lng: c.longitude, label: 'Pinned spot' }); }}>
           <Circle center={{ latitude: center.lat, longitude: center.lng }} radius={radius} strokeColor={t.brand} fillColor={`${t.brand}14`} strokeWidth={1.5} />
           <Marker coordinate={{ latitude: center.lat, longitude: center.lng }} title="Search center" pinColor={t.text} />
-          {rows.map((s) => (
-            <Marker key={s.osmId} coordinate={{ latitude: s.lat, longitude: s.lng }} onPress={() => setSelected(s.osmId)} tracksViewChanges={tracks || s.osmId === selected} title={s.name} description={`${s.brand} · ${fmt.num(s.distanceKm, 2)} km`}>
-              <View style={{ backgroundColor: pinColors(brandColor(s.brand))[0], borderRadius: 99, paddingHorizontal: 7, paddingVertical: 3, borderWidth: s.osmId === selected ? 3 : 2, borderColor: s.osmId === selected ? t.brand : '#FFF6EC' }}>
-                <Text style={{ color: pinColors(brandColor(s.brand))[1], fontSize: 11, fontFamily: 'OnestTL-SemiBold' }}>{s.price != null ? `₱${s.price.toFixed(2)}` : s.brand.slice(0, 8)}</Text>
-              </View>
-            </Marker>
-          ))}
+          {rows.map((s) => {
+            const [bg, fg] = BANDS[band(s.price)];
+            return (
+              <Marker key={s.osmId} coordinate={{ latitude: s.lat, longitude: s.lng }} onPress={() => setSelected(s.osmId)} tracksViewChanges={tracks || s.osmId === selected} title={s.name} description={`${s.brand} · ${fmt.num(s.distanceKm, 2)} km`}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: bg, borderRadius: 8, paddingLeft: 3, paddingRight: 7, paddingVertical: 3, borderWidth: s.osmId === selected ? 3 : 1.5, borderColor: s.osmId === selected ? t.text : '#FFFFFF' }}>
+                  <BrandBadge brand={s.brand} size={18} />
+                  <Text style={{ color: fg, fontSize: 12, fontFamily: FONT.display }}>{s === best ? '★ ' : ''}{s.price != null ? s.price.toFixed(2) : s.brand.slice(0, 8)}</Text>
+                </View>
+              </Marker>
+            );
+          })}
         </MapView>
-        <View pointerEvents="none" style={{ position: 'absolute', left: 10, bottom: 10, backgroundColor: t.surface, borderRadius: 99, paddingHorizontal: 12, paddingVertical: 5, boxShadow: t.raiseSm }}>
+        <View pointerEvents="none" style={{ position: 'absolute', left: 10, top: 10, backgroundColor: '#004B4B', borderRadius: 99, paddingHorizontal: 12, paddingVertical: 6, flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+          <Icon name="pin" size={14} color="#FFFFFF" /><Text style={{ color: '#FFFFFF', fontFamily: FONT.bodySemi, fontSize: 13 }}>{rows.length} stations</Text>
+        </View>
+        <View style={{ position: 'absolute', right: 10, top: 10 }}>
+          <Seg value={mapStyle} onChange={setMapStyle} items={[['street', 'Street'], ['satellite', 'Satellite']]} />
+        </View>
+        <View pointerEvents="none" style={{ position: 'absolute', left: 10, bottom: 10, backgroundColor: t.card, borderRadius: 99, paddingHorizontal: 12, paddingVertical: 5, borderWidth: 1, borderColor: t.hairline }}>
           <Txt variant="tiny" tone="muted">Long-press the map to search there</Txt>
         </View>
       </View> : null}
 
-      <Card>
-        <Row gap={10}>
-          <Field label="Fuel"><Select value={product} onChange={setProduct} title="Fuel" options={FUEL_PRODUCTS.map((p) => ({ value: p, label: PRODUCT_LABELS[p] }))} /></Field>
-          <Field label="Radius"><Select value={radius} onChange={(v) => setRadius(Number(v))} title="Search radius" options={RADII.map(([value, label]) => ({ value, label }))} /></Field>
-        </Row>
+      <Card tone="flat" style={{ gap: 12 }}>
+        <Field label="Fuel"><Select value={product} onChange={setProduct} title="Fuel" options={FUEL_PRODUCTS.map((p) => ({ value: p, label: PRODUCT_LABELS[p] }))} /></Field>
+        <Row gap={8} wrap>{RADII.map(([value, label]) => <Chip key={value} label={label} on={radius === value} onPress={() => setRadius(value)} />)}</Row>
         <Pressable onPress={() => setFillOpen(!fillOpen)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Icon name={fillOpen ? 'up' : 'down'} color={t.muted} /><Txt bold tone="muted">My fill-up:</Txt><Txt tone="faint">{liters} L · {kmpl} km/L</Txt>
         </Pressable>
@@ -160,19 +177,24 @@ export default function Stations() {
         const save = nearest?.total != null && s.total != null ? nearest.total - s.total : null;
         const on = s.osmId === selected;
         return (
-          <Card key={s.osmId} onPress={() => focus(s)} style={on ? { borderColor: t.brandEdge, backgroundColor: t.brandSoft } : null}>
-            <Row between align="flex-start">
-              <View style={{ flex: 1, paddingRight: 8 }}>
-                <Txt bold numberOfLines={1}>{s.name}</Txt>
-                <Row gap={5}><View style={{ width: 9, height: 9, borderRadius: 99, backgroundColor: brandColor(s.brand) }} /><Txt variant="small" tone="muted">{s.brand} · {fmt.num(s.distanceKm, 2)} km away</Txt></Row>
-                {s.openingHours ? <Txt variant="tiny" tone="faint" numberOfLines={1}>{s.openingHours}</Txt> : null}
+          <Card key={s.osmId} onPress={() => focus(s)} style={on ? { borderColor: t.brand, borderWidth: 2 } : null}>
+            <Row gap={12} align="flex-start">
+              <BrandBadge brand={s.brand} size={42} />
+              <View style={{ flex: 1 }}>
+                <Txt variant="h3" numberOfLines={2}>{s.name}</Txt>
+                <Txt variant="tiny" tone="muted" bold numberOfLines={1} style={{ letterSpacing: 0.4 }}>{(s.address || s.brand).toUpperCase()}</Txt>
+                <Row gap={4}><Icon name="nav" size={13} color={t.brandStrong} /><Txt variant="tiny" tone="brand" bold>{fmt.num(s.distanceKm, 1)} km away</Txt></Row>
               </View>
-              <View style={{ alignItems: 'flex-end', gap: 3 }}>
-                <Txt mono bold style={{ fontSize: 18, lineHeight: 24 }}>{s.price != null ? fmt.peso(s.price) : '—'}</Txt>
-                <Badge tone={s.basis === 'community' ? 'brand' : s.basis === 'doe' ? 'green' : 'gray'} label={s.basis === 'community' ? `reported ${fmt.ago(s.community.reportedAt)}` : s.basis === 'doe' ? 'DOE brand range' : 'area avg'} />
+              <View style={{ alignItems: 'flex-end' }}>
+                <Txt mono style={{ fontSize: 26, lineHeight: 28, color: cheap(s.price) ? t.green : t.text }}>{s.price != null ? fmt.num(s.price, 2) : '—'}</Txt>
+                <Txt variant="tiny" tone="muted" bold>₱/L</Txt>
               </View>
             </Row>
-            {s.total != null ? <Txt mono variant="tiny" tone="muted">{fmt.peso(Number(liters) * s.price)} fill-up + {fmt.peso(s.detourCost)} detour = <Txt mono bold variant="tiny">{fmt.peso(s.total)}</Txt></Txt> : null}
+            <Row wrap gap={6}>
+              <Badge tone={s.basis === 'community' ? 'green' : 'gray'} label={s.basis === 'community' ? `Reported ${fmt.ago(s.community.reportedAt)}` : s.basis === 'doe' ? 'DOE brand range' : 'Area price'} />
+              {s.openingHours ? <Badge tone="gray" label={s.openingHours} /> : null}
+            </Row>
+            {s.total != null ? <Txt variant="small" tone="muted">{fmt.peso(Number(liters) * s.price)} fill-up + {fmt.peso(s.detourCost)} detour = <Txt mono variant="small">{fmt.peso(s.total)}</Txt></Txt> : null}
             <Row between>
               <Txt variant="tiny" tone="muted">{liters} L, {fmt.num(s.distanceKm * 2 * 1.3, 1)} km there and back</Txt>
               {s === best ? <Badge tone="green" label="best value" /> : save != null && Math.abs(save) >= 1 && s !== nearest ? <Txt variant="small" bold tone={save > 0 ? 'down' : 'up'}>{save > 0 ? `saves ${fmt.peso(save)}` : `costs ${fmt.peso(-save)} more`}</Txt> : null}
@@ -180,8 +202,9 @@ export default function Stations() {
             {s.community?.note ? <Txt variant="tiny" tone="muted">“{s.community.note}”</Txt> : null}
             {s.doeRange && s.basis !== 'doe' ? <Txt variant="tiny" tone="faint">DOE {s.brand} range: {fmt.peso(s.doeRange.min)}–{fmt.peso(s.doeRange.max)}</Txt> : null}
             <Row gap={6}>
-              <Btn small icon="external" title="Directions" onPress={() => setOpenIn([{ ...center, label: 'You' }, { lat: s.lat, lng: s.lng, label: s.name }])} />
-              <Btn small icon="plus" title="Report price" onPress={() => startReport(s)} />
+              <Btn small icon="map" title="Map" onPress={() => { setView('map'); setSelected(s.osmId); }} style={{ flex: 1 }} block />
+              <Btn small icon="nav" title="Go" onPress={() => setOpenIn([{ ...center, label: 'You' }, { lat: s.lat, lng: s.lng, label: s.name }])} style={{ flex: 1 }} block />
+              <Btn small icon="plus" title="Report" onPress={() => startReport(s)} style={{ flex: 1 }} block />
             </Row>
           </Card>
         );

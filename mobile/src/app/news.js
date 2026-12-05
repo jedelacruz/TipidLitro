@@ -1,7 +1,8 @@
 // Fuel news (port of public/js/views/news.js): headlines tagged by topic, with the ▲/▼ pressure gauge.
 import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Image, Pressable, ScrollView, View } from 'react-native';
+import { MediaImage } from '../components/media';
 import { AlertBox, Card, Chip, Empty, Gauge, Loading, PageHeader, Row, Screen, Txt, toast } from '../components/ui';
 import { api } from '../lib/api';
 import { fmt } from '../lib/format';
@@ -50,13 +51,15 @@ export default function News() {
       {error ? <AlertBox level="danger" text={error} /> : null}
       {busy && !d ? <Loading /> : null}
       {d && !d.items.length ? <Empty art="empty-news" mascot="idle" title="No headlines yet" text="The news job runs every hour. Pull down to check again." /> : null}
-      {d?.items.map((n) => {
+      {d?.items.map((n, idx) => {
         const [sym, label] = DIR[n.direction] || DIR.neutral;
         const ok = /^https?:\/\//i.test(n.url);
         return (
           <Pressable key={n.id ?? n.url} disabled={!ok} onPress={() => WebBrowser.openBrowserAsync(n.url).catch(() => toast('Could not open the article', 'error'))}>
             <Card>
-              <Txt bold>{n.title}</Txt>
+              {/* The article's own picture (from its feed or page); the lead story falls back to your news image */}
+              {n.image_url ? <NewsThumb uri={n.image_url} lead={idx === 0} /> : idx === 0 ? <MediaImage slot="newsFallbackImage" /> : null}
+              <Txt variant="h3">{n.title}</Txt>
               {n.summary && n.summary !== n.title ? <Txt variant="small" tone="muted" numberOfLines={3}>{n.summary.slice(0, 200)}</Txt> : null}
               <Row wrap gap={6}>
                 <Txt variant="tiny" tone="faint">{n.source || n.provider} · {fmt.ago(n.published_at)}</Txt>
@@ -69,4 +72,11 @@ export default function News() {
       })}
     </Screen>
   );
+}
+
+function NewsThumb({ uri, lead }) {
+  const t = useTheme();
+  const [failed, setFailed] = useState(false);
+  if (failed) return lead ? <MediaImage slot="newsFallbackImage" /> : null;
+  return <Image source={{ uri }} onError={() => setFailed(true)} accessibilityIgnoresInvertColors style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: 12, backgroundColor: t.surface2 }} resizeMode="cover" />;
 }

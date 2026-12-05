@@ -34,3 +34,23 @@ export const MASCOT = {
   celebrate: require('../../assets/media/mascot/celebrate.png'), // trip saved, goal met, end of onboarding
   wave: require('../../assets/media/mascot/wave.png'), // welcome, first onboarding slide
 };
+
+/**
+ * Station brand badges (same as the web). Logos only from freely licensed Wikimedia Commons files
+ * (PTT, Shell wordmark, TotalEnergies: public domain; SEAOIL: CathySioson, CC BY-SA 4.0). The rest show initials.
+ */
+export const BRAND_BADGES = {
+  Petron: { color: '#1d4ed8', initials: 'PT', logo: null },
+  Shell: { color: '#e5a000', initials: 'SH', logo: require('../../assets/media/brands/shell.png') },
+  Caltex: { color: '#d32f2f', initials: 'CX', logo: null },
+  Phoenix: { color: '#f97316', initials: 'PX', logo: null },
+  Total: { color: '#c2185b', initials: 'TE', logo: require('../../assets/media/brands/total.png') },
+  'Flying V': { color: '#7c3aed', initials: 'FV', logo: null },
+  Unioil: { color: '#0e7490', initials: 'UO', logo: null },
+  Seaoil: { color: '#0284c7', initials: 'SO', logo: require('../../assets/media/brands/seaoil.png') },
+  PTT: { color: '#2563eb', initials: 'PTT', logo: require('../../assets/media/brands/ptt.png') },
+  Cleanfuel: { color: '#16a34a', initials: 'CF', logo: null },
+  Jetti: { color: '#ea580c', initials: 'JT', logo: null },
+  'Petro Gazz': { color: '#be123c', initials: 'PG', logo: null },
+  Independent: { color: '#64748b', initials: 'IND', logo: null },
+};

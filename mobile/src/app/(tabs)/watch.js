@@ -4,8 +4,7 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { BarChart, LineChart } from '../../components/charts';
-import { Illustration, Mascot } from '../../components/media';
-import { AlertBox, Card, Empty, Gauge, Icon, Loading, PageHeader, Row, Screen, Section, SectionTitle, Stat, StatGrid, Term, Tip, Txt } from '../../components/ui';
+import { AlertBox, Card, Empty, Gauge, Icon, Loading, PageHeader, PromoBanner, Row, Screen, Section, SectionTitle, Stat, StatGrid, Term, Tip, Txt } from '../../components/ui';
 import { MASCOT_NAME } from '../../lib/media';
 import { api } from '../../lib/api';
 import { fmt } from '../../lib/format';
@@ -66,17 +65,9 @@ export default function Watch() {
         const lead = tips.find((p) => p.advice.action === verdict) || tips[0];
         const V = { fill_now: ['Fill up today', 'worried', 'watch-hike', t.redSoft], wait: ['Wait for Tuesday', 'happy', 'watch-rollback', t.greenSoft], neutral: ['No big change', 'idle', null, t.surface] }[verdict];
         return (
-          <Card style={{ backgroundColor: V[3] }} accessibilityLabel={`${MASCOT_NAME}'s verdict: ${V[0]}`}>
-            <Row gap={14} align="center">
-              <Mascot state={V[1]} size={76} />
-              <View style={{ flex: 1, gap: 2 }}>
-                <Txt variant="tiny" tone="muted" bold>{announced ? 'Announced by oil companies' : `Estimate for ${when}`}</Txt>
-                <Txt variant="h1">{V[0]}</Txt>
-              </View>
-            </Row>
-            {lead ? <Txt tone="muted">{lead.advice.text}</Txt> : null}
-            {V[2] ? <Illustration name={V[2]} width={150} /> : null}
-          </Card>
+          <View accessibilityLabel={`${MASCOT_NAME}'s verdict: ${V[0]}`}>
+            <PromoBanner kicker={announced ? 'Announced by oil companies' : `Estimate for ${when}`} title={V[0]} text={lead ? lead.advice.text : 'Prices should stay about where they are.'} mascot={V[1]} />
+          </View>
         );
       })()}
 

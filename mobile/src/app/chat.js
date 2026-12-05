@@ -96,13 +96,13 @@ export default function Chat() {
   const bubble = (m, i) => {
     const mine = m.role === 'user';
     const body = (
-      <View key={mine ? i : undefined} style={{ alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: mine ? '88%' : '100%', flexShrink: 1, backgroundColor: mine ? t.brand : t.surface, boxShadow: mine ? undefined : t.raiseSm, borderWidth: mine ? 0 : 1, borderColor: t.hairline, borderRadius: 16, borderBottomRightRadius: mine ? 4 : 16, borderBottomLeftRadius: mine ? 16 : 4, padding: 11, gap: 8 }}>
+      <View key={mine ? i : undefined} style={{ alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: mine ? '88%' : '100%', flexShrink: 1, backgroundColor: mine ? t.brand : t.card, borderWidth: mine ? 0 : 1, borderColor: t.hairline, borderRadius: 16, borderBottomRightRadius: mine ? 4 : 16, borderBottomLeftRadius: mine ? 16 : 4, padding: 11, gap: 8 }}>
         {mine ? <Text style={{ color: t.brandInk, fontSize: 15, fontFamily: 'OnestTL-Regular' }}>{m.text}</Text> : <Markdown text={m.text} color={t.text} linkColor={t.brandStrong} />}
         {m.action?.type === 'open_trip' ? <Btn small icon="route" title="Open in Trip Planner" onPress={() => openTrip(m.action.params)} /> : null}
       </View>
     );
     if (mine) return body;
-    return <Row key={i} gap={8} align="flex-end" style={{ alignSelf: 'flex-start', maxWidth: '92%' }}><Mascot state={i === 'hi' ? 'wave' : 'idle'} size={30} />{body}</Row>;
+    return <Row key={i} gap={8} align="flex-end" style={{ alignSelf: 'flex-start', maxWidth: '92%' }}><Mascot state={i === 'hi' ? 'wave' : 'happy'} size={36} />{body}</Row>;
   };
 
   return (
