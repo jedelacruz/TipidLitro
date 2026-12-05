@@ -20,7 +20,7 @@
       "package": "ph.tipidlitro.app",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#F26A1B"
+        "backgroundColor": "#FF7A1F"
       },
       "permissions": [
         "ACCESS_COARSE_LOCATION",
@@ -53,7 +53,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#F26A1B",
+          "backgroundColor": "#FFF9ED",
           "image": "./assets/splash-icon.png",
           "imageWidth": 200,
           "resizeMode": "contain"

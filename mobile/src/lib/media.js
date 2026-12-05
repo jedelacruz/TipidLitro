@@ -16,10 +16,10 @@ export const MEDIA = {
   onboardingVideo: { kind: 'video', ratio: 16 / 9, source: null, poster: 'onboardingPoster', decorative: false, alt: 'How to plan a trip with TipidLitro' },
   onboardingPoster: { kind: 'photo', ratio: 16 / 9, source: null, alt: '' },
   aboutTeamPhoto: { kind: 'photo', ratio: 3 / 2, source: null, alt: 'The TipidLitro team' },
-  pricesBanner: { kind: 'photo', ratio: 4, source: null, alt: '' },
-  stationsBanner: { kind: 'photo', ratio: 4, source: null, alt: '' },
-  garageBanner: { kind: 'photo', ratio: 4, source: null, alt: '' },
-  newsFallbackImage: { kind: 'photo', ratio: 16 / 9, source: null, alt: '' },
+  pricesBanner: { kind: 'photo', ratio: 4, source: require('../../assets/media/photos/prices-banner.jpg'), alt: '' },
+  stationsBanner: { kind: 'photo', ratio: 4, source: require('../../assets/media/photos/stations-banner.jpg'), alt: '' },
+  garageBanner: { kind: 'photo', ratio: 4, source: require('../../assets/media/photos/garage-banner.jpg'), alt: '' },
+  newsFallbackImage: { kind: 'photo', ratio: 16 / 9, source: require('../../assets/media/photos/news-fallback-image.jpg'), alt: '' },
 };
 
 /**
@@ -27,10 +27,10 @@ export const MEDIA = {
  * null shows the labeled placeholder.
  */
 export const MASCOT = {
-  idle: null, // chat button, chat avatar, empty states
-  happy: null, // savings, rollback expected
-  thinking: null, // calculating a trip, assistant typing
-  worried: null, // price hike expected, warnings
-  celebrate: null, // trip saved, goal met, end of onboarding
-  wave: null, // welcome, first onboarding slide
+  idle: require('../../assets/media/mascot/idle.png'), // chat button, chat avatar, empty states
+  happy: require('../../assets/media/mascot/happy.png'), // savings, rollback expected
+  thinking: require('../../assets/media/mascot/thinking.png'), // calculating a trip, assistant typing
+  worried: require('../../assets/media/mascot/worried.png'), // price hike expected, warnings
+  celebrate: require('../../assets/media/mascot/celebrate.png'), // trip saved, goal met, end of onboarding
+  wave: require('../../assets/media/mascot/wave.png'), // welcome, first onboarding slide
 };
