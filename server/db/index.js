@@ -51,12 +51,13 @@ async function openSqlite() {
 async function openMysql() {
   const mysql = (await import('mysql2/promise')).default;
   const { host, port, user, password, database } = config.db.mysql;
+  const ssl = config.db.mysql.ssl ? { ca: config.db.mysql.sslCa || undefined, rejectUnauthorized: true } : undefined;
   if (!/^[A-Za-z0-9_]+$/.test(database)) throw new Error('MYSQL_DATABASE may only contain letters, digits and _');
-  const bootstrap = await mysql.createConnection({ host, port, user, password });
+  const bootstrap = await mysql.createConnection({ host, port, user, password, ssl });
   await bootstrap.query(`CREATE DATABASE IF NOT EXISTS \`${database}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
   await bootstrap.end();
   const pool = mysql.createPool({
-    host, port, user, password, database,
+    host, port, user, password, database, ssl,
     connectionLimit: 10, dateStrings: true, decimalNumbers: true, charset: 'utf8mb4', multipleStatements: false,
   });
   // A transaction must run every query on the same connection; route them through this slot.

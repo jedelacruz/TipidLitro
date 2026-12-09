@@ -38,6 +38,10 @@ export const config = {
       user: env('MYSQL_USER', 'root'),
       password: env('MYSQL_PASSWORD', ''),
       database: env('MYSQL_DATABASE', 'tipidlitro'),
+      // Hosted MySQL (Aiven, etc.) needs TLS. MYSQL_SSL_CA is the provider's CA certificate (PEM text;
+      // it may be pasted with real line breaks or as one line with literal \n sequences).
+      ssl: bool('MYSQL_SSL', false),
+      sslCa: env('MYSQL_SSL_CA', '').replace(/\\n/g, '\n'),
     },
   },
 
@@ -60,6 +64,8 @@ export const config = {
   electricityRate: Number.parseFloat(env('ELECTRICITY_RATE', '12.50')) || 12.5,
   adminEmail: env('ADMIN_EMAIL').toLowerCase(),
   cookieSecure: bool('COOKIE_SECURE', false),
+  // Behind a hosting proxy (Render, etc.) set TRUST_PROXY=true so rate limits see each visitor's IP.
+  trustProxy: env('TRUST_PROXY', 'loopback'),
 };
 
 export const USER_AGENT = `TipidLitro/1.0 (INTE 301 system integration project${config.contactEmail ? `; ${config.contactEmail}` : ''})`;
