@@ -49,6 +49,11 @@ export default function News() {
         </ScrollView>
       ) : null}
       {error ? <AlertBox level="danger" text={error} /> : null}
+      {d?.updated ? (
+        d.updated.lastFailed
+          ? <AlertBox level="warn" text={`${d.updated.at ? `Headlines last updated ${fmt.ago(d.updated.at)}.` : 'Headlines haven’t been updated yet.'} The latest refresh${d.updated.failedAt ? ` (${fmt.ago(d.updated.failedAt)})` : ''} couldn’t reach the news sources, so these may be out of date. TipidLitro tries again automatically.`} />
+          : <Txt variant="tiny" tone="faint">{d.updated.at ? `Headlines last updated ${fmt.ago(d.updated.at)}.` : 'Headlines haven’t been updated yet.'} Refreshed every hour.</Txt>
+      ) : null}
       {busy && !d ? <Loading /> : null}
       {d && !d.items.length ? <Empty art="empty-news" mascot="idle" title="No headlines yet" text="The news job runs every hour. Pull down to check again." /> : null}
       {d?.items.map((n, idx) => {

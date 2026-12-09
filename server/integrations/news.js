@@ -84,23 +84,30 @@ function parseRss(body, provider, defaultSource) {
   }).filter((a) => a.title && a.url);
 }
 
+/** Throw when every feed of a source failed, so the job reports that source by name (not just GDELT). */
+function allFailed(failures, total) {
+  if (total && failures.length === total) throw new Error(`all ${total} feeds failed (${failures[failures.length - 1]})`);
+}
+
 async function fromGoogleNews() {
-  const out = [];
+  const out = []; const failures = [];
   for (const q of GOOGLE_QUERIES) {
     const url = `https://news.google.com/rss/search?q=${encodeURIComponent(`${q} when:7d`)}&hl=en-PH&gl=PH&ceid=PH:en`;
-    try { out.push(...parseRss(await request('google-news', url, { as: 'text', timeout: 15000 }), 'google-news', null).slice(0, 25)); } catch { /* next query */ }
+    try { out.push(...parseRss(await request('google-news', url, { as: 'text', timeout: 15000 }), 'google-news', null).slice(0, 25)); } catch (err) { failures.push(err.message); }
   }
+  allFailed(failures, GOOGLE_QUERIES.length);
   return out;
 }
 
 async function fromOutlets() {
-  const out = [];
+  const out = []; const failures = [];
   await Promise.all(OUTLET_FEEDS.map(async ([name, url]) => {
     try {
       const items = parseRss(await request('rss', url, { as: 'text', timeout: 15000, retries: 0 }), 'rss', name);
       out.push(...items.filter((a) => RELEVANT.test(a.title)));
-    } catch { /* feed down; monitor will show it */ }
+    } catch (err) { failures.push(`${name}: ${err.message}`); }
   }));
+  allFailed(failures, OUTLET_FEEDS.length);
   return out;
 }
 

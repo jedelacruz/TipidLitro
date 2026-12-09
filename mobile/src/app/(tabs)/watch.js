@@ -51,6 +51,10 @@ export default function Watch() {
   const gas = f.products.find((p) => p.product === 'GASOLINE'); const dsl = f.products.find((p) => p.product === 'DIESEL');
   const announced = f.products.some((p) => p.announced != null);
   const b = f.basis; const pr = f.pressure;
+  // Which days each average covers, e.g. "Nov 24–28 → Dec 1–5", so every value has its date.
+  const md = (d) => fmt.date(d, { year: false });
+  const span = (a, z) => (a && z ? (a === z ? md(a) : a.slice(0, 7) === z.slice(0, 7) ? `${md(a)}–${Number(z.slice(8, 10))}` : `${md(a)}–${md(z)}`) : null);
+  const days = span(b.prevFrom, b.prevTo) && span(b.curFrom, b.curTo) ? `${span(b.prevFrom, b.prevTo)} → ${span(b.curFrom, b.curTo)}` : b.window;
   const ws = [...new Set(f.history.map((x) => x.weekStart))];
   const pick = (w, p, k) => f.history.find((x) => x.weekStart === w && x.product === p)?.[k] ?? null;
 
@@ -121,8 +125,8 @@ export default function Watch() {
       </Section>
 
       <Section title="What is driving it" icon="trend" desc="Pump prices follow world oil prices and the peso, with about a week's delay." collapsible defaultOpen={false}>
-        <DriverRow label="World oil price (Brent)" sub={b.window} tip="Average of the latest trading days vs the week before, US dollars per barrel." value={`$${fmt.num(b.brentPrevAvg, 2)} → $${fmt.num(b.brentAvg, 2)}`} />
-        <DriverRow label="US dollar in pesos" sub="A weaker peso makes imported fuel more expensive" value={`₱${fmt.num(b.fxPrevAvg, 2)} → ₱${fmt.num(b.fxAvg, 2)}`} />
+        <DriverRow label="World oil price (Brent)" sub={`${days}${b.latestBrentDate ? ` · latest price ${fmt.date(b.latestBrentDate)}` : ''}`} tip="Average of the latest trading days vs the week before, US dollars per barrel." value={`$${fmt.num(b.brentPrevAvg, 2)} → $${fmt.num(b.brentAvg, 2)}`} />
+        <DriverRow label="US dollar in pesos" sub={`${days}${b.latestFxDate ? ` · latest rate ${fmt.date(b.latestFxDate)}` : ''}. A weaker peso makes imported fuel more expensive.`} value={`₱${fmt.num(b.fxPrevAvg, 2)} → ₱${fmt.num(b.fxAvg, 2)}`} />
         <DriverRow label="Crude oil cost per liter" sub="Brent × USD/PHP ÷ 159 liters in a barrel" value={`${fmt.peso(b.crudePhpPerLPrev)} → ${fmt.peso(b.crudePhpPerL)}`} />
         <DriverRow label="Change in crude cost" bold value={fmt.signedPeso(b.rawDelta)} />
         {pr ? (

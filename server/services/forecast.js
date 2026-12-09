@@ -36,7 +36,7 @@ function dailyCrudeCost(brent, fx) {
 
 const windowAvg = (series, from, to) => {
   const pts = series.filter((s) => s.date >= from && s.date <= to);
-  return pts.length ? { n: pts.length, php: mean(pts.map((p) => p.php)), brent: mean(pts.map((p) => p.brent)), fx: mean(pts.map((p) => p.fx)) } : null;
+  return pts.length ? { n: pts.length, from: pts[0].date, to: pts[pts.length - 1].date, php: mean(pts.map((p) => p.php)), brent: mean(pts.map((p) => p.brent)), fx: mean(pts.map((p) => p.fx)) } : null;
 };
 
 /** Raw signal for the adjustment taking effect on Tuesday `t`: last week's average minus the week before. */
@@ -89,8 +89,8 @@ export async function computeForecast() {
     const last = series.slice(-5); const prev = series.slice(-10, -5);
     basis = {
       delta: mean(last.map((s) => s.php)) - mean(prev.map((s) => s.php)),
-      cur: { n: last.length, php: mean(last.map((s) => s.php)), brent: mean(last.map((s) => s.brent)), fx: mean(last.map((s) => s.fx)) },
-      prev: { n: prev.length, php: mean(prev.map((s) => s.php)), brent: mean(prev.map((s) => s.brent)), fx: mean(prev.map((s) => s.fx)) },
+      cur: { n: last.length, from: last[0]?.date, to: last[last.length - 1]?.date, php: mean(last.map((s) => s.php)), brent: mean(last.map((s) => s.brent)), fx: mean(last.map((s) => s.fx)) },
+      prev: { n: prev.length, from: prev[0]?.date, to: prev[prev.length - 1]?.date, php: mean(prev.map((s) => s.php)), brent: mean(prev.map((s) => s.brent)), fx: mean(prev.map((s) => s.fx)) },
     };
     lagged = true;
   }
@@ -131,6 +131,9 @@ export async function computeForecast() {
       window: lagged ? 'latest 5 trading days vs previous 5' : `${addDays(target, -8)} to ${addDays(target, -4)} vs prior week`,
       lagged,
       latestBrentDate: latestObs?.date,
+      latestFxDate: fx[fx.length - 1]?.date || null,
+      // The exact trading days behind each average (the USD/PHP rate is matched to the same days).
+      curFrom: basis.cur.from || null, curTo: basis.cur.to || null, prevFrom: basis.prev.from || null, prevTo: basis.prev.to || null,
       brentAvg: round(basis.cur.brent, 2), brentPrevAvg: round(basis.prev.brent, 2),
       fxAvg: round(basis.cur.fx, 3), fxPrevAvg: round(basis.prev.fx, 3),
       crudePhpPerL: round(basis.cur.php, 2), crudePhpPerLPrev: round(basis.prev.php, 2),

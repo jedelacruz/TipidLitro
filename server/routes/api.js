@@ -171,8 +171,13 @@ api.get('/forecast', r(async (req, res) => {
 
 api.get('/news', r(async (req, res) => {
   const category = NEWS_CATEGORIES[req.query.category] ? req.query.category : undefined;
-  const [items, pressure] = await Promise.all([latestNews({ category, limit: num(req.query.limit) || 60, days: num(req.query.days) || 14 }), newsPressure(7)]);
-  res.json({ items, pressure, categories: Object.fromEntries(Object.entries(NEWS_CATEGORIES).map(([k, v]) => [k, v.label])) });
+  const [items, pressure, okAt, last] = await Promise.all([
+    latestNews({ category, limit: num(req.query.limit) || 60, days: num(req.query.days) || 14 }), newsPressure(7),
+    lastSuccess('news'), db.get("SELECT status, finished_at FROM job_runs WHERE job = 'news' AND status <> 'running' ORDER BY id DESC LIMIT 1"),
+  ]);
+  // When the headlines were last refreshed, and whether the newest refresh failed (old headlines may be out of date).
+  const updated = { at: okAt ? `${String(okAt).replace(' ', 'T')}Z` : null, lastFailed: last?.status === 'error', failedAt: last?.status === 'error' && last.finished_at ? `${String(last.finished_at).replace(' ', 'T')}Z` : null };
+  res.json({ items, pressure, updated, categories: Object.fromEntries(Object.entries(NEWS_CATEGORIES).map(([k, v]) => [k, v.label])) });
 }));
 
 // ------------------------------------------------------------------ stations
@@ -226,6 +231,8 @@ api.post('/stations/:type/:id/report', requireUser, rateLimit({ windowSec: 3600,
 // ------------------------------------------------------------------ assistant
 api.post('/chat', rateLimit({ windowSec: 60, max: 20, name: 'chat' }), r(async (req, res) => {
   const { message, history: hist, context } = req.body || {};
+  // Refuse instead of silently answering a cut-off question.
+  if (String(message ?? '').trim().length > 800) throw new HttpError(400, `Your message is ${String(message).trim().length.toLocaleString('en-PH')} characters long. Please keep it under 800 characters.`);
   const ctx = {};
   if (context?.location && isFiniteCoord(+context.location.lat, +context.location.lng)) ctx.location = { lat: +context.location.lat, lng: +context.location.lng };
   if (context?.vehicle && typeof context.vehicle === 'object') ctx.vehicle = { presetSlug: str(context.vehicle.presetSlug, 60) || undefined, kmpl: num(context.vehicle.kmpl) || undefined, userVehicleId: num(context.vehicle.userVehicleId) || undefined, category: str(context.vehicle.category, 20) || undefined };
@@ -299,7 +306,8 @@ me.put('/vehicles/:id', r(async (req, res) => {
   res.json({ ok: r2.changes > 0 });
 }));
 me.delete('/vehicles/:id', r(async (req, res) => {
-  await db.run('DELETE FROM user_vehicles WHERE id = ? AND user_id = ?', [num(req.params.id), req.user.id]);
+  const del = await db.run('DELETE FROM user_vehicles WHERE id = ? AND user_id = ?', [num(req.params.id), req.user.id]);
+  if (!del.changes) throw new HttpError(404, 'Vehicle not found.');
   res.json({ ok: true });
 }));
 
@@ -322,7 +330,8 @@ me.post('/logs', r(async (req, res) => {
   res.json({ id: insertId });
 }));
 me.delete('/logs/:id', r(async (req, res) => {
-  await db.run('DELETE FROM fuel_logs WHERE id = ? AND user_id = ?', [num(req.params.id), req.user.id]);
+  const del = await db.run('DELETE FROM fuel_logs WHERE id = ? AND user_id = ?', [num(req.params.id), req.user.id]);
+  if (!del.changes) throw new HttpError(404, 'Fill-up not found.');
   res.json({ ok: true });
 }));
 
@@ -389,7 +398,8 @@ me.post('/alerts', r(async (req, res) => {
   res.json({ id: insertId });
 }));
 me.delete('/alerts/:id', r(async (req, res) => {
-  await db.run('DELETE FROM price_alerts WHERE id = ? AND user_id = ?', [num(req.params.id), req.user.id]);
+  const del = await db.run('DELETE FROM price_alerts WHERE id = ? AND user_id = ?', [num(req.params.id), req.user.id]);
+  if (!del.changes) throw new HttpError(404, 'Alert not found.');
   res.json({ ok: true });
 }));
 me.get('/notifications', r(async (req, res) => {
@@ -413,7 +423,9 @@ me.post('/trips', r(async (req, res) => {
   res.json({ id: insertId });
 }));
 me.delete('/trips/:id', r(async (req, res) => {
-  await db.run('DELETE FROM saved_trips WHERE id = ? AND user_id = ?', [num(req.params.id), req.user.id]);
+  // Only your own trips: another user's id (or one that doesn't exist) is refused, not reported as deleted.
+  const del = await db.run('DELETE FROM saved_trips WHERE id = ? AND user_id = ?', [num(req.params.id), req.user.id]);
+  if (!del.changes) throw new HttpError(404, 'Trip not found.');
   res.json({ ok: true });
 }));
 
@@ -439,13 +451,15 @@ admin.put('/users/:id/role', r(async (req, res) => {
 }));
 admin.get('/reports', r(async (_req, res) => res.json(await listReports())));
 admin.delete('/reports/:id', r(async (req, res) => {
-  await db.run('DELETE FROM community_prices WHERE id = ?', [num(req.params.id)]);
+  const del = await db.run('DELETE FROM community_prices WHERE id = ?', [num(req.params.id)]);
+  if (!del.changes) throw new HttpError(404, 'Report not found.');
   res.json({ ok: true });
 }));
 admin.get('/log', r(async (req, res) => res.json(await recentLog(num(req.query.limit) || 80, str(req.query.source, 40) || null))));
 admin.get('/jobs', r(async (_req, res) => res.json(await lastRuns())));
 admin.post('/jobs/:name/run', r(async (req, res) => {
   if (!JOBS[req.params.name]) throw new HttpError(404, 'Unknown job');
+  if (isRunning(req.params.name)) throw new HttpError(409, `${JOBS[req.params.name].label} is already running. Wait for it to finish.`);
   runJob(req.params.name); // runs in the background; the UI polls /admin/jobs
   res.json({ ok: true, started: req.params.name });
 }));

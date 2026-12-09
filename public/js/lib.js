@@ -33,11 +33,18 @@ export const clear = (el) => { while (el.firstChild) el.firstChild.remove(); ret
 
 export class ApiError extends Error { constructor(msg, status) { super(msg); this.status = status; } }
 export async function api(path, { method = 'GET', body, signal } = {}) {
-  const res = await fetch(`/api${path}`, {
-    method, signal, credentials: 'same-origin',
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  let res;
+  try {
+    res = await fetch(`/api${path}`, {
+      method, signal, credentials: 'same-origin',
+      headers: body ? { 'Content-Type': 'application/json' } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch (err) {
+    if (err.name === 'AbortError') throw err;
+    // The browser only says "Failed to fetch"; tell people what it means.
+    throw new ApiError(navigator.onLine === false ? 'You seem to be offline. Check your connection and try again.' : 'We couldn’t reach TipidLitro just now. Check your connection and try again in a moment.', 0);
+  }
   let data = null;
   try { data = await res.json(); } catch { /* empty body */ }
   if (!res.ok) throw new ApiError(data?.error || `Request failed (${res.status})`, res.status);

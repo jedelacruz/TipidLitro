@@ -13,6 +13,15 @@ import { getForecast } from './forecast.js';
 const H = 3600 * 1000;
 const summarize = (r) => `imported ${r.imported}, already had ${r.skipped}${r.retry ? `, will retry ${r.retry}` : ''}${r.failed ? `, unreadable ${r.failed}` : ''}${r.errors.length ? ` — ${r.errors.slice(0, 2).join(' | ')}` : ''}`;
 
+/**
+ * A DOE run that could not read anything (every listing page or report failed to load) is a failure,
+ * not a quiet "success": the Monitor and the 20-minute retry rule depend on the status.
+ */
+function failIfNothingRead(r) {
+  if (!r.imported && !r.skipped && r.errors.length) throw new Error(`DOE unreachable: ${summarize(r)}`);
+  return r;
+}
+
 /** After new DOE data lands: refresh the forecast (it calibrates on adjustments) and run alerts. */
 async function afterPrices(r) {
   if (!r.imported) return 0;
@@ -25,7 +34,7 @@ export const JOBS = {
   doe_latest: {
     label: 'DOE NCR prices & weekly adjustments', everyMs: 1 * H,
     run: async ({ progress }) => {
-      const r = await syncDoe({ pages: ['ncr', 'adjustments'], weeks: config.doeBackfillWeeks, progress });
+      const r = failIfNothingRead(await syncDoe({ pages: ['ncr', 'adjustments'], weeks: config.doeBackfillWeeks, progress }));
       const alerts = await afterPrices(r);
       return { items: r.rows, message: `${summarize(r)}${r.newWeeks.length ? ` · new weeks: ${[...new Set(r.newWeeks.map((w) => w.weekStart))].join(', ')}` : ''}${alerts ? ` · ${alerts} alert(s) sent` : ''}` };
     },
@@ -33,7 +42,7 @@ export const JOBS = {
   doe_regional: {
     label: 'DOE regional prices (Luzon, Visayas, Mindanao)', everyMs: 12 * H,
     run: async ({ progress }) => {
-      const r = await syncDoe({ pages: ['north_luzon', 'south_luzon', 'visayas', 'mindanao'], progress });
+      const r = failIfNothingRead(await syncDoe({ pages: ['north_luzon', 'south_luzon', 'visayas', 'mindanao'], progress }));
       await afterPrices(r);
       return { items: r.rows, message: summarize(r) };
     },
@@ -42,7 +51,7 @@ export const JOBS = {
     label: 'DOE price history import (manual)', everyMs: null,
     run: async ({ params, progress }) => {
       const weeks = params?.weeks === 'all' ? 1000 : Math.max(1, Math.min(Number(params?.weeks) || 52, 1000));
-      const r = await syncDoe({ pages: ['ncr', 'adjustments'], weeks, progress });
+      const r = failIfNothingRead(await syncDoe({ pages: ['ncr', 'adjustments'], weeks, progress }));
       return { items: r.rows, message: summarize(r) };
     },
   },

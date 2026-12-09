@@ -1,5 +1,5 @@
 // Fuel news: headlines from Google News RSS, PH outlets, GDELT (and optional APIs), tagged by topic.
-import { api, clear, empty, fmt, h, icon, loading } from '../lib.js';
+import { alertBox, api, clear, empty, fmt, h, icon, loading } from '../lib.js';
 import { mediaImg } from '../media.js';
 import { pageHeader } from '../ui.js';
 
@@ -16,9 +16,19 @@ export async function render(root) {
   const chips = h('div', { class: 'chips' });
   const list = h('div', { class: 'news-list' });
   const summary = h('div');
+  const freshness = h('div', { style: { margin: '0 0 10px' } });
   root.append(
     pageHeader({ title: 'Fuel news', subtitle: 'Why are prices moving? Oil supply, conflict, taxes and the peso, refreshed every hour.', help: HELP }),
-    summary, h('div', { style: { margin: '4px 0 8px' } }, chips), list);
+    summary, freshness, h('div', { style: { margin: '4px 0 8px' } }, chips), list);
+
+  // When the headlines were last refreshed, and a warning when the newest refresh failed.
+  function drawFreshness(u) {
+    clear(freshness);
+    if (!u) return;
+    const when = u.at ? `Headlines last updated ${fmt.ago(u.at)}.` : 'Headlines haven’t been updated yet.';
+    if (u.lastFailed) freshness.append(alertBox('warn', `${when} The latest refresh${u.failedAt ? ` (${fmt.ago(u.failedAt)})` : ''} couldn’t reach the news sources, so these may be out of date. TipidLitro tries again automatically.`));
+    else freshness.append(h('p', { class: 'faint', style: { fontSize: 'var(--fs-xs)', margin: 0 } }, icon('refresh'), ' ', when, ' Refreshed every hour.'));
+  }
 
   // The article's own picture (from its feed or its page). If it fails to load, the lead story falls back
   // to your news image and the others just drop the picture.
@@ -44,6 +54,7 @@ export async function render(root) {
           h('div', { class: 'gauge', style: { marginTop: '10px' } }, h('div', { class: 'g-up', style: { width: `${tot ? (p.up / tot) * 100 : 50}%` } }), h('div', { class: 'g-down', style: { flex: 1 } })),
           h('p', { class: 'muted', style: { fontSize: 'var(--fs-xs)', margin: '6px 0 0' } }, tot ? (p.score > 0.2 ? 'More headlines point to higher prices.' : p.score < -0.2 ? 'More headlines point to lower prices.' : 'Headlines are balanced.') : 'Not enough tagged headlines yet.')));
       }
+      drawFreshness(d.updated);
       clear(list);
       if (!d.items.length) { list.append(empty('empty-news', 'No headlines yet', category ? 'Nothing in this topic yet. Try All.' : 'The news job runs every hour. Check back soon.', null, { mascot: 'idle' })); return; }
       d.items.forEach((n, idx) => {

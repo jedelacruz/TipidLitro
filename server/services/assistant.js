@@ -26,8 +26,14 @@ export function asOfFromText(t) {
     return addDays(today, -Number(m[1]) * per);
   }
   const month = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
-  if ((m = t.match(new RegExp(`\\b${month}\\.?\\s+(?:(\\d{1,2}),?\\s+)?(20[12]\\d)\\b`, 'i')))) return isoDate(+m[3], monthIndex(m[1]), m[2] ? +m[2] : 15);
-  if ((m = t.match(/\b(?:in|noong|nung|sa|year|taong)\s+(20[12]\d)\b/))) return `${m[1]}-07-01`;
+  // Any year from 1900 to 2099 (not only 2010s/2020s), so "in 2005" is checked against stored history
+  // instead of being ignored and answered with today's price.
+  if ((m = t.match(new RegExp(`\\b${month}\\.?\\s+(?:(\\d{1,2}),?\\s+)?((?:19|20)\\d{2})\\b`, 'i')))) return isoDate(+m[3], monthIndex(m[1]), m[2] ? +m[2] : 15);
+  // ...but "aabot sa 2000 pesos" / "sa 1900 km" are amounts, not years.
+  if ((m = t.match(/\b(?:in|noong|nung|sa|year|taong|during|back in)\s+((?:19|20)\d{2})\b(?![.,]\d|\s*(?:pesos?|php|piso|km|kms|kilomet|liters?|litro|l\b))/))) {
+    // Mid-year of a past year; for the current year use today (the latest price is the answer).
+    return Number(m[1]) === Number(today.slice(0, 4)) && `${m[1]}-07-01` > today ? today : `${m[1]}-07-01`;
+  }
   return null;
 }
 
@@ -36,17 +42,23 @@ const VEHICLE_WORDS = [
   [/\bmodern (puj|jeep\w*)/, 'modern-jeepney'], [/\bjeep(ney)?\b|\bdyip\b/, 'jeepney-traditional'],
   [/\bclick\b/, 'honda-click-125'], [/\bbeat\b/, 'honda-beat'], [/\bmio\b/, 'yamaha-mio-125'], [/\bn-?max\b/, 'yamaha-nmax-155'],
   [/\btmx\b/, 'honda-tmx-125'], [/\b(adv|pcx)\b/, 'honda-adv-160'], [/\braider\b/, 'suzuki-raider-150'],
-  [/\b(tricycle|trike|barako|traysikel)\b/, 'kawasaki-barako-175'], [/\bwigo\b/, 'toyota-wigo'], [/\bmirage\b/, 'mitsubishi-mirage-g4'],
+  [/\bbarako\b/, 'kawasaki-barako-175'], [/\b(tricycle|trike|traysikel)\b/, 'kawasaki-barako-175', 'tricycle'], [/\bwigo\b/, 'toyota-wigo'], [/\bmirage\b/, 'mitsubishi-mirage-g4'],
   [/\bvios\b/, 'toyota-vios'], [/\bhonda city\b/, 'honda-city'], [/\braize\b/, 'toyota-raize'], [/\bertiga\b/, 'suzuki-ertiga'],
   [/\bcorolla cross\b|\bhybrid\b/, 'toyota-corolla-cross-hev'], [/\binnova\b/, 'toyota-innova-diesel'], [/\bxpander\b/, 'mitsubishi-xpander'],
   [/\bfortuner\b/, 'toyota-fortuner-diesel'], [/\bmontero\b/, 'mitsubishi-montero'], [/\bhilux\b/, 'toyota-hilux-diesel'], [/\branger\b/, 'ford-ranger-diesel'],
-  [/\bhiace\b/, 'toyota-hiace'], [/\bl300\b/, 'mitsubishi-l300'], [/\btraviz\b|\btruck\b/, 'isuzu-traviz'],
-  [/\b(motor(cycle|siklo)?|scooter|moto|single)\b/, 'honda-click-125'], [/\b(suv)\b/, 'toyota-fortuner-diesel'], [/\b(van)\b/, 'toyota-hiace'],
-  [/\b(car|kotse|sedan|auto)\b/, 'toyota-vios'],
+  [/\bhiace\b/, 'toyota-hiace'], [/\bl300\b/, 'mitsubishi-l300'], [/\btraviz\b/, 'isuzu-traviz'], [/\btruck\b/, 'isuzu-traviz', 'truck'],
+  // Generic words (third item = category): a typical model stands in only when no km/L is given.
+  [/\b(motor(cycle|siklo)?|scooter|moto|single)\b/, 'honda-click-125', 'motorcycle'], [/\b(suv)\b/, 'toyota-fortuner-diesel', 'suv'], [/\b(van)\b/, 'toyota-hiace', 'van'],
+  [/\b(car|kotse|sedan|auto)\b/, 'toyota-vios', 'car'],
 ];
 export const vehicleFromText = (s) => {
   const t = String(s || '').toLowerCase();
   return (VEHICLE_WORDS.find(([re]) => re.test(t)) || [null, null])[1];
+};
+/** "my car", "motor", "van": the category when the user named a kind of vehicle rather than a model. */
+export const genericCategoryFromText = (s) => {
+  const t = String(s || '').toLowerCase();
+  return (VEHICLE_WORDS.find(([re]) => re.test(t)) || [])[2] || null;
 };
 const productFromText = (s) => {
   const t = String(s || '').toLowerCase();
@@ -82,6 +94,7 @@ export function ruleExtract(message) {
   const budget = t.match(/(?:₱|php|\bp)\s?(\d[\d,]*(?:\.\d+)?)|(\d[\d,]*(?:\.\d+)?)\s?(?:pesos?|php|piso)\b/);
   if (budget) out.budget_php = +(budget[1] || budget[2]).replace(/,/g, '');
   out.vehicle = vehicleFromText(t);
+  out.vehicle_category = genericCategoryFromText(t);
   out.vehicles = VEHICLE_WORDS.filter(([re]) => re.test(t)).map(([, s]) => s).filter((v, i, a) => a.indexOf(v) === i);
   out.product = productFromText(t);
   out.region = regionFromText(t);
@@ -91,12 +104,16 @@ export function ruleExtract(message) {
   if (pax) out.passengers = +pax[1];
 
   out.as_of_date = asOfFromText(t);
-  const stopWords = '(?:\\s+(?:using|with|by|on|in|via|sakay|gamit|tapos|round|balikan|for|ng|na)\\b|[?.!,]|$)';
+  const stopWords = '(?:\\s+(?:using|with|by|on|in|via|sakay|gamit|tapos|round|balikan|for|ng|na|if|kung|kapag|when)\\b|[?.!,]|$)';
   const tripEn = m.match(new RegExp(`\\bfrom\\s+(.+?)\\s+to\\s+(.+?)${stopWords}`, 'i'));
   // "pa" alone is a common particle ("magkano pa"), so only "papunta"/"hanggang" count as "to".
   const tripTl = m.match(new RegExp(`\\b(?:mula|galing)(?:\\s+sa)?\\s+(.+?)\\s+(?:papunta(?:ng)?|hanggang|to)(?:\\s+sa)?\\s+(.+?)${stopWords}`, 'i'));
+  // Destination first: "papuntang Tagaytay galing Makati" / "to Tagaytay from Makati".
+  const tripTlRev = m.match(new RegExp(`\\b(?:papunta(?:ng)?|hanggang)(?:\\s+sa)?\\s+(.+?)\\s+(?:galing|mula)(?:\\s+sa)?\\s+(.+?)${stopWords}`, 'i'));
+  const tripEnRev = m.match(new RegExp(`\\b(?:to|going to)\\s+(.+?)\\s+from\\s+(.+?)${stopWords}`, 'i'));
   const toOnly = m.match(new RegExp(`\\b(?:to|papunta(?:ng)?(?:\\s+sa)?|going to)\\s+(.+?)${stopWords}`, 'i'));
-  const trip = tripEn || tripTl;
+  const rev = tripTlRev || tripEnRev;
+  const trip = tripEn || tripTl || (rev ? [rev[0], rev[2], rev[1]] : null);
 
   if (out.as_of_date && !trip && (out.product || /\b(price|prices|presyo|how much|magkano|gas|gasolina|diesel|krudo)\b/.test(t))) out.intent = 'price_lookup';
   else if (/\b(forecast|next week|susunod na linggo|predict|hula|tataas ba|bababa ba|will (gas|diesel|prices?|fuel)|rollback ba|oil price hike)\b/.test(t) && !trip) out.intent = 'forecast';
@@ -166,9 +183,14 @@ async function geocodeOne(q, near) {
 async function vehicleFor(req, ctx, user) {
   const slug = vehicleFromText(req.vehicle || '') || (req.vehicle ? null : ctx.vehicle?.presetSlug) || null;
   const kmpl = req.km_per_liter || undefined;
+  // "My car does 20 km/L": use 20 km/L for a generic car, exactly like the planner's custom vehicle,
+  // instead of a Toyota Vios scaled to 20 km/L (different weight and city/highway split).
+  const generic = req.vehicle_category || genericCategoryFromText(req.vehicle || '');
+  const diesel = req.product === 'DIESEL' || req.product === 'DIESEL_PLUS';
   let input;
-  if (slug) input = { presetSlug: slug, kmpl };
-  else if (kmpl) input = { kmpl, category: ctx.vehicle?.category || 'car', fuelType: req.product === 'DIESEL' ? 'diesel' : 'gasoline' };
+  if (kmpl && generic) input = { kmpl, category: generic, fuelType: diesel ? 'diesel' : 'gasoline' };
+  else if (slug) input = { presetSlug: slug, kmpl };
+  else if (kmpl) input = { kmpl, category: ctx.vehicle?.category || 'car', fuelType: diesel ? 'diesel' : 'gasoline' };
   else if (ctx.vehicle) input = ctx.vehicle;
   if (input) { try { return { ...(await resolveVehicle(input, user)), input }; } catch { /* fall through */ } }
   input = { presetSlug: 'toyota-vios' };
@@ -231,7 +253,9 @@ async function computeFacts(req, ctx, user) {
     }
     case 'price_lookup': {
       const region = req.region || regionFromText(req.city || '') || ctx.region || 'NCR';
-      const asOf = /^\d{4}-\d{2}-\d{2}$/.test(req.as_of_date || '') && req.as_of_date < manilaDate() ? req.as_of_date : null;
+      const askedDate = typeof req.as_of_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.as_of_date) ? req.as_of_date : null;
+      if (askedDate && askedDate > manilaDate()) return { error: `I can't give pump prices for a future date (asked: ${askedDate}). DOE prices are only known once they are posted. For next week's likely change, ask "Will gas go up next week?".` };
+      const asOf = askedDate && askedDate < manilaDate() ? askedDate : null;
       const summary = await regionSummary(region, { week: asOf });
       if (!summary.weekStart) {
         const first = await db.get("SELECT MIN(week_start) AS w FROM fuel_prices WHERE region = ? AND area = 'ALL'", [region]);

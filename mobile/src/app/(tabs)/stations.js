@@ -29,7 +29,7 @@ export default function Stations() {
   const [liters, setLiters] = useState('30');
   const [kmpl, setKmpl] = useState('12');
   const [twoWheel, setTwoWheel] = useState(false);
-  const [sort, setSort] = useState('value');
+  const [sort, setSort] = useState('distance'); // nearest first by default
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -78,8 +78,9 @@ export default function Stations() {
     });
   }, [data, liters, kmpl]);
   const sorted = useMemo(() => [...rows].sort((a, b) => (sort === 'distance' ? a.distanceKm - b.distanceKm : (a.total ?? 1e9) - (b.total ?? 1e9))), [rows, sort]);
-  const nearest = rows[0];
-  const best = sorted.find((r) => r.total != null);
+  // Nearest and best value do not depend on how the list is sorted.
+  const nearest = rows.reduce((a, r) => (!a || r.distanceKm < a.distanceKm ? r : a), null);
+  const best = rows.reduce((a, r) => (r.total != null && (!a || r.total < a.total) ? r : a), null);
   const sel = rows.find((r) => r.osmId === selected);
   // Price bands for pins and the "cheapest third" green price on cards.
   const priced = rows.map((r) => r.price).filter((x) => x != null).sort((x, y) => x - y);
@@ -153,7 +154,7 @@ export default function Stations() {
           </Row>
         ) : null}
         <Row between>
-          <Seg value={sort} onChange={setSort} items={[['value', 'Best value'], ['distance', 'Nearest']]} />
+          <Seg value={sort} onChange={setSort} items={[['distance', 'Nearest'], ['value', 'Best value']]} />
           <Btn small icon="refresh" title="Refresh" onPress={load} loading={busy} />
         </Row>
       </Card>

@@ -18,10 +18,17 @@ export async function getRoutes(points, { alternatives = true } = {}) {
   return cached('osrm', path + alt, 24 * 3600, async () => {
     let data;
     try {
-      data = await request('osrm', `${config.osrmUrl}/route/v1/driving/${path}${qs}`, { timeout: 20000 });
+      // With a mirror configured, go straight to it instead of waiting out a retry on a busy server.
+      data = await request('osrm', `${config.osrmUrl}/route/v1/driving/${path}${qs}`, { timeout: 20000, retries: config.osrmFallbackUrl ? 0 : 1 });
     } catch (err) {
-      if (!config.osrmFallbackUrl) throw err;
-      data = await request('osrm', `${config.osrmFallbackUrl}/route/v1/driving/${path}${qs}`, { timeout: 25000 });
+      try {
+        if (!config.osrmFallbackUrl) throw err;
+        data = await request('osrm', `${config.osrmFallbackUrl}/route/v1/driving/${path}${qs}`, { timeout: 25000 });
+      } catch (err2) {
+        // The raw upstream error ("osrm HTTP 429: Too Many Requests") stays in the server log and Integration Monitor.
+        console.warn(`[osrm] routing unavailable: ${err2.message}`);
+        throw new HttpError(503, 'The route service is busy right now, so we couldn’t get directions. Please try again in a minute.', { retryable: true });
+      }
     }
     if (data.code !== 'Ok' || !data.routes?.length) {
       throw new HttpError(422, data.code === 'NoRoute' ? 'No drivable route found between those places (different islands without a ferry link?).' : `Routing failed: ${data.message || data.code}`);

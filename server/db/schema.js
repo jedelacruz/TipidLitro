@@ -1,6 +1,42 @@
 // Schema for both engines. Timestamps are stored as 'YYYY-MM-DD HH:MM:SS' (UTC) strings
 // written by the app, so both engines return identical values.
 
+/**
+ * Money and price columns use exact DECIMAL types (MySQL/MariaDB), not approximate DOUBLE.
+ * [precision, scale]: pesos and DOE prices have 2 decimals; forecasts 3; Brent and USD/PHP up to 4.
+ */
+export const MONEY_COLUMNS = {
+  users: { monthly_budget: [12, 2] },
+  fuel_logs: { price_per_liter: [10, 2], total_cost: [12, 2] },
+  saved_trips: { cost_php: [12, 2] },
+  fuel_prices: { price_min: [10, 2], price_max: [10, 2], price_common: [10, 2] },
+  price_adjustments: { amount: [10, 2] },
+  community_prices: { price: [10, 2] },
+  market_series: { value: [14, 4] },
+  forecasts: { estimate: [10, 3], low: [10, 3], high: [10, 3] },
+  price_alerts: { threshold: [10, 2] },
+  trip_logs: { cost: [12, 2] },
+};
+
+/**
+ * Foreign keys: [child table, column, parent table, ON DELETE action].
+ * Deleting a user removes their sessions, garage, fill-ups, saved trips, reports, alerts and notifications.
+ * Anonymous analytics (trip_logs, chat_logs) are kept but unlinked from the deleted user.
+ */
+export const RELATIONS = [
+  ['sessions', 'user_id', 'users', 'CASCADE'],
+  ['user_vehicles', 'user_id', 'users', 'CASCADE'],
+  ['fuel_logs', 'user_id', 'users', 'CASCADE'],
+  ['fuel_logs', 'vehicle_id', 'user_vehicles', 'SET NULL'],
+  ['saved_trips', 'user_id', 'users', 'CASCADE'],
+  ['community_prices', 'user_id', 'users', 'CASCADE'],
+  ['price_alerts', 'user_id', 'users', 'CASCADE'],
+  ['notifications', 'user_id', 'users', 'CASCADE'],
+  ['trip_logs', 'user_id', 'users', 'SET NULL'],
+  ['chat_logs', 'user_id', 'users', 'SET NULL'],
+];
+export const fkName = (table, column) => `fk_${table}_${column.replace(/_id$/, '')}`;
+
 export function schemaStatements(dialect) {
   const my = dialect === 'mysql';
   const T = {
@@ -14,7 +50,10 @@ export function schemaStatements(dialect) {
     date: my ? 'DATE' : 'TEXT',
   };
   const tail = my ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci' : '';
-  const table = (name, body) => `CREATE TABLE IF NOT EXISTS ${name} (\n  ${body.join(',\n  ')}\n)${tail}`;
+  const money = (tbl, col) => { const [p, sc] = MONEY_COLUMNS[tbl][col]; return `DECIMAL(${p},${sc})`; };
+  // Each table gets its foreign keys from RELATIONS (new databases; existing ones are migrated in db/index.js).
+  const fks = (name) => RELATIONS.filter(([t]) => t === name).map(([, col, parent, action]) => `CONSTRAINT ${fkName(name, col)} FOREIGN KEY (${col}) REFERENCES ${parent}(id) ON DELETE ${action}`);
+  const table = (name, body) => `CREATE TABLE IF NOT EXISTS ${name} (\n  ${[...body, ...fks(name)].join(',\n  ')}\n)${tail}`;
   const index = (name, tbl, cols) => (my ? `CREATE INDEX ${name} ON ${tbl} (${cols})` : `CREATE INDEX IF NOT EXISTS ${name} ON ${tbl} (${cols})`);
 
   return [
@@ -24,7 +63,7 @@ export function schemaStatements(dialect) {
       `name ${T.str(120)} NOT NULL`,
       `password_hash ${T.str(255)} NOT NULL`,
       `role ${T.str(20)} NOT NULL DEFAULT 'user'`,
-      `monthly_budget ${T.num} NULL`,
+      `monthly_budget ${money('users', 'monthly_budget')} NULL`,
       `home_region ${T.str(40)} NULL`,
       `created_at ${T.ts} NOT NULL`,
     ]),
@@ -70,8 +109,8 @@ export function schemaStatements(dialect) {
       `filled_on ${T.date} NOT NULL`,
       `odometer_km ${T.num} NULL`,
       `liters ${T.num} NOT NULL`,
-      `price_per_liter ${T.num} NOT NULL`,
-      `total_cost ${T.num} NOT NULL`,
+      `price_per_liter ${money('fuel_logs', 'price_per_liter')} NOT NULL`,
+      `total_cost ${money('fuel_logs', 'total_cost')} NOT NULL`,
       `full_tank ${T.int} NOT NULL DEFAULT 1`,
       `product ${T.str(20)} NULL`,
       `station_name ${T.str(160)} NULL`,
@@ -85,7 +124,7 @@ export function schemaStatements(dialect) {
       `origin_label ${T.str(255)} NULL`,
       `destination_label ${T.str(255)} NULL`,
       `distance_km ${T.num} NULL`,
-      `cost_php ${T.num} NULL`,
+      `cost_php ${money('saved_trips', 'cost_php')} NULL`,
       `payload ${T.text} NOT NULL`,
       `created_at ${T.ts} NOT NULL`,
     ]),
@@ -96,9 +135,9 @@ export function schemaStatements(dialect) {
       `area ${T.str(80)} NOT NULL`,
       `brand ${T.str(40)} NOT NULL`,
       `product ${T.str(20)} NOT NULL`,
-      `price_min ${T.num} NULL`,
-      `price_max ${T.num} NULL`,
-      `price_common ${T.num} NULL`,
+      `price_min ${money('fuel_prices', 'price_min')} NULL`,
+      `price_max ${money('fuel_prices', 'price_max')} NULL`,
+      `price_common ${money('fuel_prices', 'price_common')} NULL`,
       `common_is_estimate ${T.int} NOT NULL DEFAULT 0`,
       `week_start ${T.date} NOT NULL`,
       `week_end ${T.date} NULL`,
@@ -113,7 +152,7 @@ export function schemaStatements(dialect) {
       `week_end ${T.date} NULL`,
       `company ${T.str(60)} NOT NULL`,
       `product ${T.str(20)} NOT NULL`,
-      `amount ${T.num} NOT NULL`,
+      `amount ${money('price_adjustments', 'amount')} NOT NULL`,
       `source_url ${T.text} NULL`,
       `fetched_at ${T.ts} NOT NULL`,
       'UNIQUE (week_start, company, product)',
@@ -148,7 +187,7 @@ export function schemaStatements(dialect) {
       `station_osm_id ${T.str(40)} NOT NULL`,
       `user_id ${T.int} NOT NULL`,
       `product ${T.str(20)} NOT NULL`,
-      `price ${T.num} NOT NULL`,
+      `price ${money('community_prices', 'price')} NOT NULL`,
       `note ${T.str(255)} NULL`,
       `reported_at ${T.ts} NOT NULL`,
     ]),
@@ -171,7 +210,7 @@ export function schemaStatements(dialect) {
       `id ${T.id}`,
       `series ${T.str(20)} NOT NULL`,
       `obs_date ${T.date} NOT NULL`,
-      `value ${T.num} NOT NULL`,
+      `value ${money('market_series', 'value')} NOT NULL`,
       `source ${T.str(40)} NOT NULL`,
       'UNIQUE (series, obs_date)',
     ]),
@@ -179,9 +218,9 @@ export function schemaStatements(dialect) {
       `id ${T.id}`,
       `target_week_start ${T.date} NOT NULL`,
       `product ${T.str(20)} NOT NULL`,
-      `estimate ${T.num} NOT NULL`,
-      `low ${T.num} NOT NULL`,
-      `high ${T.num} NOT NULL`,
+      `estimate ${money('forecasts', 'estimate')} NOT NULL`,
+      `low ${money('forecasts', 'low')} NOT NULL`,
+      `high ${money('forecasts', 'high')} NOT NULL`,
       `method ${T.str(60)} NOT NULL`,
       `details ${T.text} NULL`,
       `created_at ${T.ts} NOT NULL`,
@@ -220,7 +259,7 @@ export function schemaStatements(dialect) {
       `kind ${T.str(20)} NOT NULL`,
       `region ${T.str(40)} NOT NULL`,
       `product ${T.str(20)} NOT NULL`,
-      `threshold ${T.num} NULL`,
+      `threshold ${money('price_alerts', 'threshold')} NULL`,
       `active ${T.int} NOT NULL DEFAULT 1`,
       `last_triggered ${T.str(20)} NULL`,
       `created_at ${T.ts} NOT NULL`,
@@ -245,7 +284,7 @@ export function schemaStatements(dialect) {
       `region ${T.str(40)} NULL`,
       `distance_km ${T.num} NULL`,
       `liters ${T.num} NULL`,
-      `cost ${T.num} NULL`,
+      `cost ${money('trip_logs', 'cost')} NULL`,
       `round_trip ${T.int} NOT NULL DEFAULT 0`,
       `stops ${T.int} NOT NULL DEFAULT 0`,
       `created_at ${T.ts} NOT NULL`,
@@ -271,6 +310,14 @@ export function schemaStatements(dialect) {
     index('idx_alerts_user', 'price_alerts', 'user_id'),
     index('idx_triplogs', 'trip_logs', 'created_at'),
     index('idx_chatlogs', 'chat_logs', 'created_at'),
+    // Foreign-key columns (lookups by user, and fast cascades when a user is deleted).
+    index('idx_sessions_user', 'sessions', 'user_id'),
+    index('idx_uvehicles_user', 'user_vehicles', 'user_id'),
+    index('idx_logs_vehicle', 'fuel_logs', 'vehicle_id'),
+    index('idx_trips_user', 'saved_trips', 'user_id'),
+    index('idx_cprices_user', 'community_prices', 'user_id'),
+    index('idx_triplogs_user', 'trip_logs', 'user_id'),
+    index('idx_chatlogs_user', 'chat_logs', 'user_id'),
   ];
 }
 

@@ -77,14 +77,21 @@ export const requireAdmin = (req, _res, next) => (req.user?.role === 'admin' ? n
 /** Tiny fixed-window rate limiter keyed by IP (+ route). */
 export function rateLimit({ windowSec, max, name }) {
   const hits = new Map();
-  return (req, _res, next) => {
+  return (req, res, next) => {
     const key = `${req.ip}`;
     const now = Date.now();
     let h = hits.get(key);
     if (!h || h.reset < now) { h = { n: 0, reset: now + windowSec * 1000 }; hits.set(key, h); }
     h.n++;
     if (hits.size > 5000) for (const [k, v] of hits) if (v.reset < now) hits.delete(k);
-    if (h.n > max) return next(new HttpError(429, `Too many ${name} requests. Try again in a minute.`));
+    if (h.n > max) {
+      // Say how long the block really lasts (the window can be 10 minutes, not one).
+      const waitSec = Math.max(1, Math.ceil((h.reset - now) / 1000));
+      const mins = Math.ceil(waitSec / 60);
+      const wait = waitSec < 60 ? `${waitSec} second${waitSec === 1 ? '' : 's'}` : `${mins} minute${mins === 1 ? '' : 's'}`;
+      res.set('Retry-After', String(waitSec));
+      return next(new HttpError(429, `Too many ${name} requests. Try again in ${wait}.`, { retryAfterSec: waitSec }));
+    }
     next();
   };
 }

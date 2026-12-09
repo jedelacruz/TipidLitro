@@ -5,6 +5,7 @@ import { config } from '../config.js';
 import { db } from '../db/index.js';
 import { doeRegionFor, reverseGeocode } from '../integrations/geocode.js';
 import { climbStats, elevations, weatherAlong } from '../integrations/openmeteo.js';
+import { PRODUCTS, REGIONS } from '../integrations/doe.js';
 import { getRoutes } from '../integrations/osrm.js';
 import { bearing, clamp, haversineKm, HttpError, isFiniteCoord, manilaParts, round, samplePolyline } from '../lib/util.js';
 import { history, priceFor } from './prices.js';
@@ -25,6 +26,7 @@ export const unitOf = (fuelType) => (fuelType === 'electric' ? 'kWh' : 'L');
 
 /** Resolve the vehicle from a preset, a saved garage vehicle, or custom numbers. */
 export async function resolveVehicle(v = {}, user = null) {
+  if (!v || typeof v !== 'object') v = {};
   if (v.userVehicleId && user) {
     const uv = await db.get('SELECT * FROM user_vehicles WHERE id = ? AND user_id = ?', [v.userVehicleId, user.id]);
     if (uv) {
@@ -168,18 +170,22 @@ function codingCheck({ vehicle, plateDigit, departAt, durationMin, touchesNcr })
  * Main entry: estimate fuel (or electricity) and cost for every route alternative.
  */
 export async function estimateTrip(input, user = null) {
-  const points = (input.points || []).map((p) => ({ lat: Number(p.lat), lng: Number(p.lng), label: p.label ? String(p.label).slice(0, 160) : null }));
-  if (points.length < 2 || points.length > 10) throw new HttpError(400, 'Give an origin, a destination and up to 8 stops.');
+  if (!Array.isArray(input.points) || input.points.length < 2 || input.points.length > 10) throw new HttpError(400, 'Give an origin, a destination and up to 8 stops.');
+  // Number('') and Number(null) are 0, which would turn a blank coordinate into a point off Africa.
+  const coord = (v) => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN);
+  const points = input.points.map((p) => (p && typeof p === 'object'
+    ? { lat: coord(p.lat), lng: coord(p.lng), label: p.label ? String(p.label).slice(0, 160) : null }
+    : { lat: NaN, lng: NaN, label: null }));
   if (!points.every((p) => isFiniteCoord(p.lat, p.lng))) throw new HttpError(400, 'Invalid coordinates.');
 
   const vehicle = await resolveVehicle(input.vehicle, user);
   const ev = vehicle.fuelType === 'electric';
   const unit = unitOf(vehicle.fuelType);
-  const product = ev ? 'ELECTRICITY' : (input.product && input.product !== 'ELECTRICITY' ? input.product : vehicle.product);
-  const opts = { ac: input.ac, passengers: input.passengers, cargoKg: input.cargoKg, style: input.style || 'normal' };
+  const product = ev ? 'ELECTRICITY' : (PRODUCTS[input.product] ? input.product : vehicle.product);
+  const opts = { ac: input.ac, passengers: input.passengers, cargoKg: input.cargoKg, style: STYLE[input.style] ? input.style : 'normal' };
   const when = input.departAt ? new Date(input.departAt) : new Date();
   const departAt = Number.isNaN(+when) ? new Date() : when;
-  const asOf = /^\d{4}-\d{2}-\d{2}$/.test(input.priceWeek || '') ? input.priceWeek : null;
+  const asOf = typeof input.priceWeek === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(input.priceWeek) ? input.priceWeek : null;
 
   const routes = await getRoutes(points, { alternatives: input.alternatives !== false });
   const origin = points[0]; const dest = points[points.length - 1];
@@ -194,7 +200,7 @@ export async function estimateTrip(input, user = null) {
     })),
   ]);
 
-  const region = input.region || doeRegionFor({ region: place?.region, state: place?.state, lat: origin.lat, lng: origin.lng });
+  const region = (REGIONS.includes(input.region) && input.region) || doeRegionFor({ region: place?.region, state: place?.state, lat: origin.lat, lng: origin.lng });
   let priceInfo;
   if (Number(input.priceOverride) > 0) priceInfo = { price: Number(input.priceOverride), product, basis: ev ? 'Your electricity rate' : 'Your price', region, ageDays: 0, stale: false, custom: true };
   else if (ev) priceInfo = { price: Number(input.electricityRate) > 0 ? Number(input.electricityRate) : config.electricityRate, product, basis: Number(input.electricityRate) > 0 ? 'Your electricity rate' : 'Typical residential rate (edit in Trip options)', region, ageDays: 0, stale: false, electricity: true };

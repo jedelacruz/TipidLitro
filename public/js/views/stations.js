@@ -12,7 +12,7 @@ const HELP = {
   steps: [
     "Tap 'Nearest' to use your location, or 'Search' an area. You can also click the map.",
     'Choose your fuel and, if you like, one brand. Prices come from DOE brand ranges for your city, or from recent reports by other users.',
-    "Sort by 'Best value' (fill-up + detour fuel), 'Price' or 'Distance'.",
+    "The list starts with the nearest station. Sort by 'Best value' (fill-up + detour fuel) or 'Price' to find the cheapest.",
     "Tap 'Go' for directions in Google Maps, Waze or Apple Maps.",
     "Saw the actual price? Tap 'Report' to help others.",
   ],
@@ -24,7 +24,7 @@ const PIN = { low: ['#1C7430', '#FFFFFF'], mid: ['#E3B21C', '#111111'], high: ['
 
 export async function render(root) {
   const L = window.L;
-  const S = { center: state.location || { lat: 14.6199, lng: 121.0509, label: 'Cubao, Quezon City' }, data: null, markers: new Map(), sort: store.get('stationsSort', 'value'), brand: '', radius: store.get('stationsRadius', 3000), selected: null, here: null };
+  const S = { center: state.location || { lat: 14.6199, lng: 121.0509, label: 'Cubao, Quezon City' }, data: null, markers: new Map(), sort: store.get('stationsSort', 'distance'), brand: '', radius: store.get('stationsRadius', 3000), selected: null, here: null };
   const presetKey = store.get('vehicleKey', 'preset:honda-click-125');
   const preset = state.presets.find((p) => `preset:${p.slug}` === presetKey);
   const twoWheel = preset ? ['motorcycle', 'tricycle'].includes(preset.category) : true;
@@ -64,7 +64,7 @@ export async function render(root) {
   const list = h('div', { class: 'station-list', 'aria-live': 'polite' });
   const meta = h('div', { class: 'results-meta' });
   const note = h('div', { class: 'st-note' });
-  const sortSel = h('select', { 'aria-label': 'Sort stations' }, [['value', 'Best value'], ['price', 'Price'], ['distance', 'Distance']].map(([v, t]) => h('option', { value: v }, `Sorted by: ${t}`)));
+  const sortSel = h('select', { 'aria-label': 'Sort stations' }, [['distance', 'Distance'], ['value', 'Best value'], ['price', 'Price']].map(([v, t]) => h('option', { value: v }, `Sorted by: ${t}`)));
   sortSel.value = S.sort;
   sortSel.addEventListener('change', () => { S.sort = sortSel.value; store.set('stationsSort', S.sort); drawList(); });
 
@@ -113,7 +113,9 @@ export async function render(root) {
   function sortedRows() {
     const rows = S.data.stations.map(priced).filter((r) => !S.brand || r.brand === S.brand);
     const key = { value: (r) => r.total ?? 1e9, price: (r) => r.price ?? 1e9, distance: (r) => r.distanceKm }[S.sort];
-    // Fresh prices first; older community reports go to the bottom with a label.
+    // Nearest-first is strictly by distance. For value and price sorts, fresh prices come first and
+    // older community reports go to the bottom with a label.
+    if (S.sort === 'distance') return [...rows].sort((a, b) => key(a) - key(b));
     return [...rows].sort((a, b) => (a.stale - b.stale) || key(a) - key(b));
   }
 

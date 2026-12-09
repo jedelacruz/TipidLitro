@@ -96,7 +96,9 @@ app.get('/{*path}', (_req, res) => res.sendFile(path.join(publicDir, 'index.html
 
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, _next) => {
-  const status = err.status || (err.type === 'entity.parse.failed' ? 400 : 500);
+  // Only our own HttpErrors (and body-parser's client errors) pick the status. An upstream error that carries
+  // the remote server's status (e.g. 429 from a map service) is a failure on our side, not the user's.
+  const status = err instanceof HttpError ? err.status : err.expose && err.status >= 400 && err.status < 500 ? err.status : 500;
   if (status >= 500) console.error(`[error] ${req.method} ${req.originalUrl}:`, err);
   res.status(status).json({ error: status >= 500 && !(err instanceof HttpError) ? 'Something went wrong on our side. Please try again.' : err.message, ...(err.extra || {}) });
 });

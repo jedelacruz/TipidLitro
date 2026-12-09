@@ -11,6 +11,9 @@ import { useApp } from '../lib/app-context';
 import { MASCOT_NAME } from '../lib/media';
 import { useTheme } from '../lib/theme';
 
+// Same limit as the server (POST /api/chat).
+const MAX_CHARS = 800;
+
 const SUGGESTIONS = [
   'Magkano from Cubao to Tagaytay by Vios?',
   '₱300 budget sa Click 125, gaano kalayo?',
@@ -75,6 +78,8 @@ export default function Chat() {
   const send = async (text) => {
     const msg = String(text || '').trim();
     if (!msg || busy) return;
+    // Not cut silently: the user keeps the text and sees the limit (same as the server's).
+    if (msg.length > MAX_CHARS) return;
     setInput(''); setBusy(true);
     const next = [...history, { role: 'user', text: msg }];
     setHistory(next);
@@ -122,10 +127,15 @@ export default function Chat() {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6, paddingHorizontal: 12, paddingVertical: 8 }}>
           {SUGGESTIONS.map((s) => <Chip key={s} label={s} onPress={() => send(s)} />)}
         </ScrollView>
+        {input.length >= MAX_CHARS - 100 ? (
+          <Txt variant="tiny" tone={input.length > MAX_CHARS ? 'red' : 'faint'} accessibilityLiveRegion="polite" style={{ textAlign: 'right', paddingHorizontal: 14, paddingTop: 4, backgroundColor: t.surface }}>
+            {input.length > MAX_CHARS ? `Too long: ${input.length.toLocaleString()} of ${MAX_CHARS} characters. Shorten your message to send it.` : `${input.length} / ${MAX_CHARS} characters`}
+          </Txt>
+        ) : null}
         <Row style={{ paddingHorizontal: 12, paddingTop: 6, paddingBottom: insets.bottom + 10, borderTopWidth: 1, borderColor: t.hairline, backgroundColor: t.surface }}>
-          <TextInput value={input} onChangeText={setInput} placeholder="Ask about a trip, budget or prices…" placeholderTextColor={t.faint} maxLength={500} returnKeyType="send" onSubmitEditing={() => send(input)}
+          <TextInput value={input} onChangeText={setInput} placeholder="Ask about a trip, budget or prices…" placeholderTextColor={t.faint} returnKeyType="send" onSubmitEditing={() => send(input)}
             style={{ flex: 1, minHeight: 44, borderWidth: 1, borderColor: t.hairline, borderRadius: 999, paddingHorizontal: 14, color: t.text, backgroundColor: t.bg, fontSize: 15 }} />
-          <Pressable accessibilityLabel="Send" onPress={() => send(input)} disabled={busy || !input.trim()} style={{ width: 44, height: 44, borderRadius: 99, backgroundColor: t.brandStrong, alignItems: 'center', justifyContent: 'center', opacity: busy || !input.trim() ? 0.5 : 1 }}>
+          <Pressable accessibilityLabel="Send" onPress={() => send(input)} disabled={busy || !input.trim() || input.length > MAX_CHARS} style={{ width: 44, height: 44, borderRadius: 99, backgroundColor: t.brandStrong, alignItems: 'center', justifyContent: 'center', opacity: busy || !input.trim() || input.length > MAX_CHARS ? 0.5 : 1 }}>
             <Icon name="send" color={t.brandInk} />
           </Pressable>
         </Row>

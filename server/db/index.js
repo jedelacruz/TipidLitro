@@ -5,7 +5,7 @@
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { config } from '../config.js';
-import { columnMigrations, schemaStatements } from './schema.js';
+import { MONEY_COLUMNS, RELATIONS, columnMigrations, fkName, schemaStatements } from './schema.js';
 import { seedVehicles } from './seed.js';
 
 let engine = null;
@@ -138,8 +138,55 @@ export async function initDb() {
   for (const [probe, alter] of columnMigrations(engine.dialect)) {
     try { await engine.all(probe); } catch { await engine.exec(alter); }
   }
+  await migrateRelations();
+  if (engine.dialect === 'mysql') await migrateMoneyColumns();
   await seedVehicles(db);
   return db;
+}
+
+/** Rows that point at a user (or vehicle) that no longer exists: delete them, or unlink them for SET NULL. */
+async function removeOrphans(table, col, parent, action) {
+  const where = `${col} IS NOT NULL AND ${col} NOT IN (SELECT id FROM ${parent})`;
+  const r = action === 'SET NULL' ? await engine.run(`UPDATE ${table} SET ${col} = NULL WHERE ${where}`) : await engine.run(`DELETE FROM ${table} WHERE ${where}`);
+  if (r.changes) console.log(`[db] ${table}: ${action === 'SET NULL' ? 'unlinked' : 'removed'} ${r.changes} row(s) of deleted ${parent === 'users' ? 'users' : 'vehicles'}`);
+}
+
+/**
+ * Databases created before foreign keys existed.
+ *  - MySQL/MariaDB: clean up orphans, then ALTER TABLE ... ADD CONSTRAINT for each missing key.
+ *  - SQLite can't add a foreign key to an existing table, so old files get AFTER DELETE triggers that do the
+ *    same cascade. New SQLite files have real foreign keys (PRAGMA foreign_keys = ON) and the triggers are no-ops.
+ */
+async function migrateRelations() {
+  if (engine.dialect === 'mysql') {
+    const have = new Set((await engine.all("SELECT CONSTRAINT_NAME AS n FROM information_schema.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA = DATABASE() AND CONSTRAINT_TYPE = 'FOREIGN KEY'")).map((r) => r.n));
+    for (const [table, col, parent, action] of RELATIONS) {
+      const name = fkName(table, col);
+      if (have.has(name)) continue;
+      await removeOrphans(table, col, parent, action);
+      await engine.exec(`ALTER TABLE ${table} ADD CONSTRAINT ${name} FOREIGN KEY (${col}) REFERENCES ${parent}(id) ON DELETE ${action}`);
+      console.log(`[db] added foreign key ${name}`);
+    }
+    return;
+  }
+  for (const [table, col, parent, action] of RELATIONS) await removeOrphans(table, col, parent, action);
+  for (const parent of [...new Set(RELATIONS.map((r) => r[2]))]) {
+    const body = RELATIONS.filter((r) => r[2] === parent).map(([table, col, , action]) => (action === 'SET NULL'
+      ? `UPDATE ${table} SET ${col} = NULL WHERE ${col} = OLD.id;`
+      : `DELETE FROM ${table} WHERE ${col} = OLD.id;`)).join('\n  ');
+    await engine.exec(`CREATE TRIGGER IF NOT EXISTS trg_${parent}_delete AFTER DELETE ON ${parent} FOR EACH ROW BEGIN\n  ${body}\nEND`);
+  }
+}
+
+/** MySQL/MariaDB tables created with DOUBLE price columns are converted to exact DECIMAL. */
+async function migrateMoneyColumns() {
+  const cols = await engine.all("SELECT TABLE_NAME AS t, COLUMN_NAME AS c, IS_NULLABLE AS nullable FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND DATA_TYPE IN ('double', 'float')");
+  for (const { t, c, nullable } of cols) {
+    const spec = MONEY_COLUMNS[t]?.[c];
+    if (!spec) continue;
+    await engine.exec(`ALTER TABLE ${t} MODIFY COLUMN ${c} DECIMAL(${spec[0]},${spec[1]}) ${nullable === 'YES' ? 'NULL' : 'NOT NULL'}`);
+    console.log(`[db] ${t}.${c}: DOUBLE -> DECIMAL(${spec[0]},${spec[1]})`);
+  }
 }
 
 export async function closeDb() { if (engine) { await engine.close(); engine = null; } }

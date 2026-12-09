@@ -12,11 +12,22 @@ const SUGGESTIONS = [
   'Worth it ba 3 km away for ₱2 cheaper per liter, 30 liters?',
 ];
 
+// Same limit as the server (POST /api/chat). Longer messages are not cut: the user is told and keeps the text.
+const MAX_CHARS = 800;
+
 export function initChat(root) {
   let open = false; let busy = false;
   const history = store.get('chat', []).slice(-20);
   const log = h('div', { class: 'chat-log', 'aria-live': 'polite' });
-  const input = h('input', { type: 'text', placeholder: 'Ask about a trip, budget or prices…', maxlength: '500', 'aria-label': 'Message' });
+  const input = h('input', { type: 'text', placeholder: 'Ask about a trip, budget or prices…', 'aria-label': 'Message', 'aria-describedby': 'chat-limit' });
+  const limitNote = h('p', { id: 'chat-limit', class: 'faint hidden', role: 'status', style: { fontSize: 'var(--fs-xs)', margin: '0 12px 4px', textAlign: 'right' } });
+  const drawLimit = () => {
+    const n = input.value.length;
+    limitNote.classList.toggle('hidden', n < MAX_CHARS - 100);
+    limitNote.style.color = n > MAX_CHARS ? 'var(--red, #c62828)' : '';
+    limitNote.textContent = n > MAX_CHARS ? `Too long: ${n.toLocaleString()} of ${MAX_CHARS} characters. Shorten your message to send it.` : `${n} / ${MAX_CHARS} characters`;
+  };
+  input.addEventListener('input', drawLimit);
   const provider = h('small', { class: 'muted' }, 'Answers from TipidLitro data');
   const fab = h('button', { class: 'chat-fab', type: 'button', 'aria-label': `Ask ${MASCOT_NAME}, the TipidLitro assistant`, onClick: () => toggle(true) }, mascot('idle', { size: 40 }), h('span', { class: 'lbl' }, `Ask ${MASCOT_NAME}`));
   const panel = h('section', { class: 'chat-panel hidden', role: 'dialog', 'aria-label': `${MASCOT_NAME}, the TipidLitro assistant` },
@@ -25,6 +36,7 @@ export function initChat(root) {
       h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close', onClick: () => toggle(false) }, icon('x'))),
     log,
     h('div', { class: 'chat-suggest' }, SUGGESTIONS.map((s) => h('button', { class: 'chip', type: 'button', onClick: () => send(s) }, s))),
+    limitNote,
     h('form', { class: 'chat-form', onSubmit: (e) => { e.preventDefault(); send(input.value); } }, input, h('button', { class: 'btn primary', type: 'submit', 'aria-label': 'Send' }, icon('send'))));
   root.append(fab, panel);
 
@@ -68,7 +80,8 @@ export function initChat(root) {
   async function send(text) {
     const msg = String(text || '').trim();
     if (!msg || busy) return;
-    busy = true; input.value = '';
+    if (msg.length > MAX_CHARS) { drawLimit(); input.focus(); return; }
+    busy = true; input.value = ''; drawLimit();
     history.push({ role: 'user', text: msg });
     drawAll();
     const typing = h('div', { class: 'msg-row', role: 'status', 'aria-label': `${MASCOT_NAME} is typing` }, mascot('thinking', { size: 34, className: 'float' }), h('div', { class: 'msg bot' }, h('span', { class: 'typing' }, h('i'), h('i'), h('i'))));

@@ -77,10 +77,14 @@ export async function render(root) {
 
   // Drivers
   const b = f.basis; const pr = f.pressure;
+  // Which days each average covers, e.g. "Nov 24–28 → Dec 1–5", so every value has its date.
+  const md = (d) => fmt.date(d, { month: 'short', day: 'numeric' });
+  const span = (a, z) => (a && z ? (a === z ? md(a) : a.slice(0, 7) === z.slice(0, 7) ? `${md(a)}–${Number(z.slice(8, 10))}` : `${md(a)}–${md(z)}`) : null);
+  const days = span(b.prevFrom, b.prevTo) && span(b.curFrom, b.curTo) ? `${span(b.prevFrom, b.prevTo)} → ${span(b.curFrom, b.curTo)}` : b.window;
   body.append(section({ title: 'What is driving it', icon: 'trend', desc: 'Pump prices follow world oil prices and the peso, with about a week\'s delay.', collapsible: true, open: false },
     h('table', { class: 'breakdown' }, h('tbody', null,
-      h('tr', null, h('td', null, h('span', { class: 'term' }, 'World oil price (Brent)', tip('Average of the latest trading days vs the week before, US dollars per barrel.')), h('small', { class: 'muted' }, b.window)), h('td', null, `$${fmt.num(b.brentPrevAvg, 2)} → $${fmt.num(b.brentAvg, 2)}`)),
-      h('tr', null, h('td', null, 'US dollar in pesos', h('small', { class: 'muted' }, 'A weaker peso makes imported fuel more expensive')), h('td', null, `₱${fmt.num(b.fxPrevAvg, 2)} → ₱${fmt.num(b.fxAvg, 2)}`)),
+      h('tr', null, h('td', null, h('span', { class: 'term' }, 'World oil price (Brent)', tip('Average of the latest trading days vs the week before, US dollars per barrel.')), h('small', { class: 'muted' }, `${days}${b.latestBrentDate ? ` · latest price ${fmt.date(b.latestBrentDate)}` : ''}`)), h('td', null, `$${fmt.num(b.brentPrevAvg, 2)} → $${fmt.num(b.brentAvg, 2)}`)),
+      h('tr', null, h('td', null, 'US dollar in pesos', h('small', { class: 'muted' }, `${days}${b.latestFxDate ? ` · latest rate ${fmt.date(b.latestFxDate)}` : ''}. A weaker peso makes imported fuel more expensive.`)), h('td', null, `₱${fmt.num(b.fxPrevAvg, 2)} → ₱${fmt.num(b.fxAvg, 2)}`)),
       h('tr', null, h('td', null, 'Crude oil cost per liter', h('small', { class: 'muted' }, 'Brent × USD/PHP ÷ 159 liters in a barrel')), h('td', null, `${fmt.peso(b.crudePhpPerLPrev)} → ${fmt.peso(b.crudePhpPerL)}`)),
       h('tr', null, h('td', null, h('b', null, 'Change in crude cost')), h('td', null, h('b', null, fmt.signedPeso(b.rawDelta)))))),
     pr ? h('div', { style: { marginTop: '14px' } },

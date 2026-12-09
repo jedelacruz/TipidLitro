@@ -262,7 +262,10 @@ export default function Planner() {
       const coords = r.routes[r.recommendedIndex].geometry.map(([lng, lat]) => ({ latitude: lat, longitude: lng }));
       setTimeout(() => mapRef.current?.fitToCoordinates(coords, { edgePadding: { top: 40, right: 40, bottom: Math.round(areaH * 0.6), left: 40 }, animated: true }), 250);
       if (!keepSelection) { goSnap('full'); setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(0, resultsY - 12), animated: !reduce }), 320); }
-    } catch (e) { setError(e.message); setResult(null); }
+    } catch (e) {
+      // Only ask people to check their places when the places are the problem (400/422).
+      setError(e.status === 400 || e.status === 422 ? `${e.message} Check both places and try again.` : e.message); setResult(null);
+    }
     setBusy(false);
   }, [points, vehicleKey, kmpl, product, opts, elec, result, shareParams, welcomed, areaH, resultsY, goSnap, reduce]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { calcRef.current = calculate; }, [calculate]); // timers call the latest version, after follow-up state updates settle
@@ -499,7 +502,7 @@ export default function Planner() {
             <StatGrid>{[0, 1, 2, 3].map((k) => <View key={k} style={{ flexGrow: 1, flexBasis: '46%', gap: 8, padding: 11, borderRadius: 14, backgroundColor: t.bg, borderWidth: 1, borderColor: t.line, boxShadow: t.neuInsetSm }}><Skeleton width="50%" height={10} /><Skeleton width="80%" height={18} /></View>)}</StatGrid>
           </Card>
         ) : null}
-        {error ? <AlertBox level="danger" text={`${error} Check both places and try again.`} /> : null}
+        {error ? <AlertBox level="danger" text={error} /> : null}
         {R && r ? renderResults() : null}
       </View>
 

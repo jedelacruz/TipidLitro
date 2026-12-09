@@ -559,7 +559,10 @@ export async function render(root, params) {
       welcome.remove();
       if (phoneMq.matches && prevSelected == null) { setSheet('full'); setTimeout(() => panel.scrollTo({ top: results.offsetTop - 40, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 260); }
     } catch (e) {
-      clear(results).append(h('div', { class: 'card' }, empty('error', 'We couldn\'t work out this trip', `${e.message} Check both places and try again.`, h('button', { class: 'btn primary', type: 'button', onClick: () => calculate() }, icon('refresh'), 'Try again'))));
+      // Only ask people to check their places when the places are the problem (400/422). A busy map
+      // service or a dropped connection is not their fault.
+      const placeProblem = e.status === 400 || e.status === 422;
+      clear(results).append(h('div', { class: 'card' }, empty(e.status === 0 && navigator.onLine === false ? 'offline' : 'error', 'We couldn\'t work out this trip', placeProblem ? `${e.message} Check both places and try again.` : e.message, h('button', { class: 'btn primary', type: 'button', onClick: () => calculate() }, icon('refresh'), 'Try again'))));
       S.result = null;
     } finally { busy = false; calcBtn.disabled = false; results.style.opacity = ''; }
   }
