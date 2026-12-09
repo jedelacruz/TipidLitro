@@ -115,6 +115,15 @@ export async function runJob(name, { quiet = false, params = null } = {}) {
   }
 }
 
+/**
+ * Start a job in the background (the caller answers right away and the Monitor polls job_runs).
+ * Never rejects: an unexpected error is logged instead of becoming an unhandled rejection,
+ * which would make Node stop the whole server.
+ */
+export function startJob(name, opts) {
+  runJob(name, opts).catch((err) => console.warn(`[job] ${name} could not start: ${err.message}`));
+}
+
 /** Queue a job behind any other scheduled job so outbound traffic stays polite. */
 export const enqueueJob = (name) => { queue = queue.then(() => runJob(name)).catch(() => {}); return queue; };
 

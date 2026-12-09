@@ -17,7 +17,7 @@ import { ALERT_KINDS, describeAlert, evaluateAlerts } from '../services/alerts.j
 import { adminStats, listReports, listUsers } from '../services/analytics.js';
 import { chat } from '../services/assistant.js';
 import { getForecast } from '../services/forecast.js';
-import { JOBS, isRunning, lastRuns, lastSuccess, runJob } from '../services/jobs.js';
+import { JOBS, isRunning, lastRuns, lastSuccess, runJob, startJob } from '../services/jobs.js';
 import { monitorSnapshot, recentLog } from '../services/monitor.js';
 import { adjustmentDetail, adjustments, allRegions, areaTable, areasWithHistory, brandMatrix, exportCsv, history, priceFor, regionSummary, saveManualPrices, weeksList } from '../services/prices.js';
 import { compareVehicles, estimateTrip, resolveVehicle, unitOf } from '../services/trip.js';
@@ -460,7 +460,7 @@ admin.get('/jobs', r(async (_req, res) => res.json(await lastRuns())));
 admin.post('/jobs/:name/run', r(async (req, res) => {
   if (!JOBS[req.params.name]) throw new HttpError(404, 'Unknown job');
   if (isRunning(req.params.name)) throw new HttpError(409, `${JOBS[req.params.name].label} is already running. Wait for it to finish.`);
-  runJob(req.params.name); // runs in the background; the UI polls /admin/jobs
+  startJob(req.params.name); // runs in the background; the UI polls /admin/jobs
   res.json({ ok: true, started: req.params.name });
 }));
 admin.get('/history', r(async (_req, res) => res.json(await historyCoverage())));
@@ -468,14 +468,29 @@ admin.get('/history', r(async (_req, res) => res.json(await historyCoverage())))
 admin.post('/history/import', r(async (req, res) => {
   const w = req.body?.weeks === 'all' ? 'all' : Math.max(1, Math.min(num(req.body?.weeks) || 52, 1000));
   if (isRunning('doe_backfill')) throw new HttpError(409, 'A history import is already running.');
-  runJob('doe_backfill', { params: { weeks: w } });
+  startJob('doe_backfill', { params: { weeks: w } });
   res.json({ ok: true, weeks: w });
 }));
 admin.get('/documents', r(async (_req, res) => res.json(await db.all('SELECT id, url, kind, region, title, guessed_date, week_start, status, message, rows_count, fetched_at FROM doe_documents ORDER BY COALESCE(week_start, guessed_date) DESC, id DESC LIMIT 200'))));
+/**
+ * Re-import one DOE document: forget it, then run the job that lists its page again.
+ * NCR reports and adjustment notices inside the hourly window come back with doe_latest; older ones
+ * need doe_backfill reaching back to their week. Regional reports come back with doe_regional.
+ */
 admin.post('/documents/:id/retry', r(async (req, res) => {
-  await db.run('DELETE FROM doe_documents WHERE id = ?', [num(req.params.id)]);
-  runJob('doe_prices');
-  res.json({ ok: true });
+  const doc = await db.get('SELECT id, kind, week_start, guessed_date FROM doe_documents WHERE id = ?', [num(req.params.id)]);
+  if (!doc) throw new HttpError(404, 'Document not found.');
+  let job = 'doe_regional'; let params = null;
+  if (doc.kind !== 'regional') {
+    const date = doc.week_start || doc.guessed_date;
+    const ageWeeks = date ? Math.ceil((Date.now() - new Date(`${String(date).slice(0, 10)}T00:00:00Z`).getTime()) / (7 * 86400000)) + 2 : 1000;
+    if (Number.isFinite(ageWeeks) && ageWeeks <= config.doeBackfillWeeks) job = 'doe_latest';
+    else { job = 'doe_backfill'; params = { weeks: Number.isFinite(ageWeeks) ? Math.min(Math.max(ageWeeks, 1), 1000) : 1000 }; }
+  }
+  if (isRunning(job)) throw new HttpError(409, `${JOBS[job].label} is running. Wait for it to finish, then try again.`);
+  await db.run('DELETE FROM doe_documents WHERE id = ?', [doc.id]);
+  startJob(job, params ? { params } : undefined);
+  res.json({ ok: true, started: job });
 }));
 
 const validEntry = (e) => {
