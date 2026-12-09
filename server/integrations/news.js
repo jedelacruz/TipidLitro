@@ -69,7 +69,26 @@ function rssImage(it) {
   const m = html.match(/<img[^>]+src=["']([^"']+)["']/i);
   return m ? imageUrl(m[1]) : null;
 }
-const stripHtml = (s) => text(s).replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim();
+// Feeds often send characters as HTML codes (&#8230; for …, &rsquo; for ’). Turn them back into the characters.
+const NAMED_ENTITIES = {
+  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', hellip: '…', ndash: '–', mdash: '—',
+  lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', laquo: '«', raquo: '»', bull: '•', middot: '·',
+  deg: '°', copy: '©', reg: '®', trade: '™', euro: '€', pound: '£', yen: '¥', cent: '¢',
+  ntilde: 'ñ', Ntilde: 'Ñ', eacute: 'é', Eacute: 'É', aacute: 'á', iacute: 'í', oacute: 'ó', uacute: 'ú',
+};
+const codePoint = (n) => (Number.isInteger(n) && n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : null);
+const decodeOnce = (s) => s.replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{2,8});/gi, (m, code) => {
+  if (code[0] === '#') return codePoint(code[1] === 'x' || code[1] === 'X' ? Number.parseInt(code.slice(2), 16) : Number(code.slice(1))) ?? m;
+  return NAMED_ENTITIES[code] ?? m;
+});
+/** Decode HTML character codes, including double-encoded ones such as "&amp;#8230;". Exported for tests. */
+export function decodeEntities(s) {
+  let out = String(s ?? '');
+  for (let i = 0; i < 2 && out.includes('&'); i++) out = decodeOnce(out);
+  return out;
+}
+/** Plain text from feed HTML: tags removed, character codes decoded, spaces collapsed. */
+export const stripHtml = (s) => decodeEntities(text(s).replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
 
 function parseRss(body, provider, defaultSource) {
   const doc = xml.parse(body);
@@ -148,7 +167,9 @@ export async function syncNews() {
   const all = results.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
   let inserted = 0;
   const seenTitles = new Set();
-  for (const a of all) {
+  for (const raw of all) {
+    // Every source gets the same cleaning (GDELT, GNews and NewsData skip parseRss).
+    const a = { ...raw, title: stripHtml(raw.title), source: stripHtml(raw.source) || null, summary: stripHtml(raw.summary) };
     // Only plain web links: a feed must never be able to inject javascript: or data: URLs.
     if (!a.title || !/^https?:\/\/[^\s"'<>]+$/i.test(a.url || '')) continue;
     const th = titleKey(a.title);
@@ -206,7 +227,11 @@ export async function latestNews({ category, limit = 40, days = 14 } = {}) {
   sql += ' ORDER BY published_at DESC LIMIT ?';
   params.push(Math.min(+limit || 40, 200));
   const rows = await db.all(sql, params);
-  return rows.filter((r) => /^https?:\/\//i.test(r.url)).map((r) => ({ ...r, categories: r.categories ? r.categories.split(',').filter(Boolean) : [] }));
+  // Decoding on read also fixes headlines saved before codes were decoded on import.
+  return rows.filter((r) => /^https?:\/\//i.test(r.url)).map((r) => ({
+    ...r, title: decodeEntities(r.title), source: r.source == null ? r.source : decodeEntities(r.source),
+    summary: r.summary == null ? r.summary : decodeEntities(r.summary), categories: r.categories ? r.categories.split(',').filter(Boolean) : [],
+  }));
 }
 
 /** Net up/down pressure from recent headlines, for the Price Watch gauge. */
