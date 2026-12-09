@@ -104,7 +104,7 @@ export function ruleExtract(message) {
   if (pax) out.passengers = +pax[1];
 
   out.as_of_date = asOfFromText(t);
-  const stopWords = '(?:\\s+(?:using|with|by|on|in|via|sakay|gamit|tapos|round|balikan|for|ng|na|if|kung|kapag|when)\\b|[?.!,]|$)';
+  const stopWords = '(?:\\s+(?:using|with|by|on|in|via|sakay|gamit|tapos|round|balikan|for|ng|na|if|kung|kapag|when|please|pls|po|lang|rough|estimate|approx\\w*|magkano|how much)\\b|[?.!,;]|$)';
   const tripEn = m.match(new RegExp(`\\bfrom\\s+(.+?)\\s+to\\s+(.+?)${stopWords}`, 'i'));
   // "pa" alone is a common particle ("magkano pa"), so only "papunta"/"hanggang" count as "to".
   const tripTl = m.match(new RegExp(`\\b(?:mula|galing)(?:\\s+sa)?\\s+(.+?)\\s+(?:papunta(?:ng)?|hanggang|to)(?:\\s+sa)?\\s+(.+?)${stopWords}`, 'i'));
@@ -113,11 +113,11 @@ export function ruleExtract(message) {
   const tripEnRev = m.match(new RegExp(`\\b(?:to|going to)\\s+(.+?)\\s+from\\s+(.+?)${stopWords}`, 'i'));
   const toOnly = m.match(new RegExp(`\\b(?:to|papunta(?:ng)?(?:\\s+sa)?|going to)\\s+(.+?)${stopWords}`, 'i'));
   const rev = tripTlRev || tripEnRev;
-  const trip = tripEn || tripTl || (rev ? [rev[0], rev[2], rev[1]] : null);
+  const trip = tripEn || tripTl || (rev ? [rev[0], rev[2], rev[1]] : null) || bareTrip(m, out, stopWords);
 
   if (out.as_of_date && !trip && (out.product || /\b(price|prices|presyo|how much|magkano|gas|gasolina|diesel|krudo)\b/.test(t))) out.intent = 'price_lookup';
   else if (/\b(forecast|next week|susunod na linggo|predict|hula|tataas ba|bababa ba|will (gas|diesel|prices?|fuel)|rollback ba|oil price hike)\b/.test(t) && !trip) out.intent = 'forecast';
-  else if (trip) { out.intent = 'trip_cost'; out.origin = trip[1].trim(); out.destination = trip[2].trim(); }
+  else if (trip) { out.intent = 'trip_cost'; out.origin = trimPlace(trip[1]) || trip[1].trim(); out.destination = trimPlace(trip[2]) || trip[2].trim(); }
   else if (out.budget_php && /\b(budget|aabot|how far|gaano kalayo|kaya|reach|makakarating|range|layo)\b/.test(t)) out.intent = 'budget_range';
   else if (/\b(news|balita|headlines?|bakit|why)\b/.test(t)) out.intent = 'news';
   else if (/\b(compare|vs\.?|versus|mas tipid|which is cheaper|alin ang)\b/.test(t) && out.vehicles.length >= 2) out.intent = 'compare_vehicles';
@@ -126,8 +126,53 @@ export function ruleExtract(message) {
   else if (/\b(price|prices|presyo|per liter|kada litro|how much is|magkano (ang|na ang|ba ang)|pump)\b/.test(t) || (out.product && /\b(magkano|how much)\b/.test(t))) out.intent = 'price_lookup';
   else if (/\b(fuel log|my spending|gastos ko|my consumption)\b/.test(t)) out.intent = 'fuel_log_summary';
   else if (/\b(hi|hello|help|tulong|kumusta|what can you do|ano kaya mo)\b/.test(t)) out.intent = 'help';
-  else out.intent = /\b(fuel|gas|diesel|oil|gasolina|litro|liter|trip|biyahe)\b/.test(t) ? 'help' : 'out_of_scope';
+  // A vehicle or a km/L means the message is about driving costs, even if no request was recognized.
+  else out.intent = /\b(fuel|gas|diesel|oil|gasolina|litro|liter|trip|biyahe)\b/.test(t) || out.km_per_liter || out.vehicles.length ? 'help' : 'out_of_scope';
   return out;
+}
+
+// Words that can come before the starting place in "A to B" and are not part of it.
+const LEAD_FILLER = /^(?:magkano|how|much|is|it|the|a|my|our|ba|po|yung|ang|ng|sa|from|trip|biyahe|byahe|travel|drive|going|punta|estimate|rough|approx\w*|cost|gastos|fuel|gas|please|pls|using|by|gamit|sakay|ride|me|i|we|kami|ako|na|pa|lang|if|kung|\d+(?:\.\d+)?|km\/?l\w*|kmpl|km|liters?|l|php|₱?\d[\d,.]*)$/i;
+// A trip needs a cue that the user wants a cost, so "how to save fuel" or "vios to click" don't count.
+const TRIP_CUE = /\b(magkano|how much|cost|gastos|gagastusin|estimate|tantya|liters?|litro|fuel|gas|budget|km\/?l|kmpl|trip|biyahe|byahe|drive|travel)\b/i;
+
+/**
+ * Drop filler, km/L and vehicle words around a place ("Baguio 12 km/l" → "Baguio", "tagaytay vios" → "tagaytay").
+ * Vehicle words are dropped from the end only, unless leadVehicles is set, so "Click Street" stays whole.
+ */
+export function trimPlace(s, { leadVehicles = false } = {}) {
+  const words = String(s || '').replace(/\d+(?:\.\d+)?\s*km\s*\/\s*l\w*/gi, ' ').split(/\s+/).filter(Boolean);
+  const junk = (w, vehicles) => LEAD_FILLER.test(w) || (vehicles && Boolean(vehicleFromText(w)));
+  while (words.length && junk(words[0], leadVehicles)) words.shift();
+  while (words.length && junk(words[words.length - 1], true)) words.pop();
+  return words.join(' ').trim();
+}
+
+/**
+ * "A to B" without "from" ("langgam san pedro laguna to tagaytay, vios 10km/l, estimate").
+ * Looks in the clause (between commas) that contains " to ", drops vehicle words and filler
+ * before the origin, and requires a cost cue or a vehicle so ordinary sentences don't match.
+ */
+function bareTrip(m, out, stopWords) {
+  if (!(TRIP_CUE.test(m) || out.km_per_liter || out.vehicle)) return null;
+  for (const clause of m.split(/[,;?!]|\.(?:\s|$)/)) {
+    const hit = clause.match(new RegExp(`^(.*?\\S)\\s+(?:to|papunta(?:ng)?(?:\\s+sa)?|hanggang(?:\\s+sa)?|→|->)\\s+(.+?)${stopWords}`, 'i'));
+    if (!hit) continue;
+    // Here the vehicle usually comes first ("vios 10km/l, cubao to ..."), so drop it from the start too.
+    let origin = hit[1];
+    for (let i = 0; i < 4; i++) { // "magkano honda city 15km/l cubao": peel filler and (multi-word) vehicle names off the front
+      const before = origin;
+      origin = trimPlace(origin, { leadVehicles: true });
+      const lead = VEHICLE_WORDS.find(([re]) => new RegExp(`^(?:${re.source})`, 'i').test(origin));
+      if (lead) origin = origin.replace(new RegExp(`^(?:${lead[0].source})`, 'i'), ' ');
+      if (origin === before) break;
+    }
+    const from = trimPlace(origin, { leadVehicles: true }); const to = trimPlace(hit[2]);
+    // Both ends must look like places: letters, and not just vehicle names ("vios to click").
+    if (from.length < 2 || to.length < 2 || !/[a-zñ]/i.test(from) || vehicleFromText(to) && to.split(/\s+/).length === 1) continue;
+    return [hit[0], from, to];
+  }
+  return null;
 }
 
 const EXTRACT_SCHEMA = {
@@ -175,8 +220,20 @@ const peso = (n) => `₱${Number(n).toLocaleString('en-PH', { minimumFractionDig
 const weekLabel = (iso) => (iso ? new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : 'unknown');
 
 async function geocodeOne(q, near) {
-  const res = await searchPlaces(q, near ? { lat: near.lat, lng: near.lng, limit: 1 } : { limit: 1 });
-  return res[0] || null;
+  const search = async (s) => (await searchPlaces(s, near ? { lat: near.lat, lng: near.lng, limit: 1 } : { limit: 1 }))[0] || null;
+  const hit = await search(q);
+  if (hit) return hit;
+  // People add words the map doesn't know ("tagaytay smdc", "makati office"). Try shorter versions:
+  // drop words from the end first, then from the start, at most 4 more searches.
+  const words = String(q).split(/[\s,]+/).filter(Boolean);
+  const tries = [];
+  for (let n = words.length - 1; n >= 1; n--) tries.push(words.slice(0, n).join(' '));
+  for (let n = 1; n < words.length; n++) tries.push(words.slice(n).join(' '));
+  for (const s of [...new Set(tries)].filter((s) => s.length >= 3).slice(0, 4)) {
+    const found = await search(s).catch(() => null);
+    if (found) return { ...found, matchedQuery: s };
+  }
+  return null;
 }
 
 /** Vehicle from the message, else the planner's current vehicle, else an assumed sedan. Returns the resolved vehicle plus the input that produced it. */
@@ -232,12 +289,15 @@ async function computeFacts(req, ctx, user) {
         product: req.product || undefined, roundTrip: Boolean(req.round_trip), passengers: req.passengers || 1, alternatives: true,
       }, user);
       const r = trip.routes[trip.recommendedIndex];
+      // Say which words were used when a place was only found in a shorter form.
+      const guessed = [[req.origin, origin], [req.destination, dest]].filter(([, p]) => p?.matchedQuery)
+        .map(([asked, p]) => `I couldn't find "${asked}" exactly, so I used ${p.label}. Check the place in the Trip Planner.`);
       return {
         type: 'trip', unit: trip.unit, origin: origin.label, destination: dest.label, vehicle: trip.vehicle.name, vehicleAssumed: Boolean(vehicle.assumed),
         distanceKm: r.distanceKm, durationMin: r.durationMin, traffic: trip.conditions.traffic, liters: r.liters, cost: r.cost, effectiveKmpl: r.effectiveKmpl,
         pricePerLiter: trip.price.price, product: PRODUCTS[trip.product] || 'Electricity', priceBasis: trip.price.basis, priceWeek: trip.price.weekStart || null,
         roundTrip: trip.roundTrip, co2Kg: r.co2Kg, climbM: r.climb.climbM, alternatives: trip.routes.length,
-        cheapestAltCost: Math.min(...trip.routes.map((x) => x.cost)), warnings: trip.warnings.map((w) => w.text),
+        cheapestAltCost: Math.min(...trip.routes.map((x) => x.cost)), warnings: [...guessed, ...trip.warnings.map((w) => w.text)],
         _action: { type: 'open_trip', params: { o: [origin.lat, origin.lng, origin.label], d: [dest.lat, dest.lng, dest.label], v: vehicle.slug || null, k: vehicle.input.kmpl || null, rt: trip.roundTrip ? 1 : 0 } },
       };
     }
