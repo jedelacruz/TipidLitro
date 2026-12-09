@@ -3,7 +3,7 @@
 import { BrandBadge } from '../../components/media';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import MapView, { Circle, Marker } from 'react-native-maps';
+import { Circle, Marker, MapView } from '../../components/map';
 import { OpenInSheet, PlacePicker } from '../../components/shared';
 import {
   AlertBox, Badge, Btn, Card, Chip, Empty, Field, Icon, Input, Loading, PageHeader, Row, Screen, Seg, Select, Sheet, Term, Txt, toast,
@@ -113,7 +113,7 @@ export default function Stations() {
       </Row>
 
       {view === 'map' ? <View style={{ height: 520, borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: t.hairline }}>
-        <MapView ref={mapRef} style={{ flex: 1 }} mapType={mapStyle === 'satellite' ? 'hybrid' : 'standard'} userInterfaceStyle={t.dark ? 'dark' : 'light'} showsUserLocation={Boolean(location)}
+        <MapView ref={mapRef} style={{ flex: 1 }} mapType={mapStyle === 'satellite' ? 'hybrid' : 'standard'} userInterfaceStyle={t.dark ? 'dark' : 'light'} showsUserLocation={Boolean(location)} userLocation={location}
           initialRegion={{ latitude: center.lat, longitude: center.lng, latitudeDelta: deltaFor(radius), longitudeDelta: deltaFor(radius) }}
           onLongPress={(e) => { const c = e.nativeEvent.coordinate; setCenter({ lat: c.latitude, lng: c.longitude, label: 'Pinned spot' }); }}>
           <Circle center={{ latitude: center.lat, longitude: center.lng }} radius={radius} strokeColor={t.brand} fillColor={`${t.brand}14`} strokeWidth={1.5} />
@@ -121,7 +121,8 @@ export default function Stations() {
           {rows.map((s) => {
             const [bg, fg] = BANDS[band(s.price)];
             return (
-              <Marker key={s.osmId} coordinate={{ latitude: s.lat, longitude: s.lng }} onPress={() => setSelected(s.osmId)} tracksViewChanges={tracks || s.osmId === selected} title={s.name} description={`${s.brand} · ${fmt.num(s.distanceKm, 2)} km`}>
+              <Marker key={s.osmId} coordinate={{ latitude: s.lat, longitude: s.lng }} onPress={() => setSelected(s.osmId)} tracksViewChanges={tracks || s.osmId === selected} title={s.name} description={`${s.brand} · ${fmt.num(s.distanceKm, 2)} km`}
+                pin={{ text: `${s === best ? '★ ' : ''}${s.price != null ? s.price.toFixed(2) : s.brand.slice(0, 8)}`, bg, fg, selected: s.osmId === selected, ring: t.text }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: bg, borderRadius: 8, paddingLeft: 3, paddingRight: 7, paddingVertical: 3, borderWidth: s.osmId === selected ? 3 : 1.5, borderColor: s.osmId === selected ? t.text : '#FFFFFF' }}>
                   <BrandBadge brand={s.brand} size={18} />
                   <Text style={{ color: fg, fontSize: 12, fontFamily: FONT.display }}>{s === best ? '★ ' : ''}{s.price != null ? s.price.toFixed(2) : s.brand.slice(0, 8)}</Text>

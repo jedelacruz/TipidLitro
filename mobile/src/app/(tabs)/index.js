@@ -3,7 +3,7 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, Pressable, ScrollView, View } from 'react-native';
-import MapView, { Circle, Marker, Polyline } from 'react-native-maps';
+import { Circle, Marker, Polyline, MapView } from '../../components/map';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BarChart, LineChart } from '../../components/charts';
 import { Mascot, MediaVideo, VehicleIcon, vehicleIconName } from '../../components/media';
@@ -342,7 +342,7 @@ export default function Planner() {
     <View style={{ flex: 1, backgroundColor: t.bg }} onLayout={(e) => setAreaH(e.nativeEvent.layout.height)}>
       {/* Full-height map behind the sheet */}
       <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
-        <MapView ref={mapRef} style={{ flex: 1 }} initialRegion={initialRegion} mapType={mapStyle === 'satellite' ? 'hybrid' : 'standard'} userInterfaceStyle={t.dark ? 'dark' : 'light'} showsUserLocation={Boolean(location)}
+        <MapView ref={mapRef} style={{ flex: 1 }} initialRegion={initialRegion} mapType={mapStyle === 'satellite' ? 'hybrid' : 'standard'} userInterfaceStyle={t.dark ? 'dark' : 'light'} showsUserLocation={Boolean(location)} userLocation={location}
           onPress={(e) => { const c = e.nativeEvent.coordinate; setPoint(firstEmpty(), { lat: c.latitude, lng: c.longitude, label: null }, true); }}>
           {R ? R.routes.map((route, i) => (
             <Polyline key={`${i}-${i === selected}`} coordinates={route.geometry.map(([lng, lat]) => ({ latitude: lat, longitude: lng }))}
