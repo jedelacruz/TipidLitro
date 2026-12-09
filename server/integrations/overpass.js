@@ -7,7 +7,12 @@ import { request } from '../lib/http.js';
 import { HttpError, haversineKm, nowSql } from '../lib/util.js';
 import { normalizeBrand } from './doe.js';
 
-const MIRRORS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+// Public Overpass servers are often busy or broken, so try several in turn.
+const MIRRORS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+];
 const KNOWN = ['Petron', 'Shell', 'Caltex', 'Phoenix', 'Total', 'Flying V', 'Unioil', 'Seaoil', 'PTT', 'Cleanfuel', 'Jetti', 'Petro Gazz', 'Filpride', 'City Oil', 'Ecooil'];
 
 /** Areas synced in bulk (south, west, north, east). */
@@ -26,18 +31,27 @@ export function stationBrand(tags = {}) {
   return tags.brand ? normalizeBrand(tags.brand) : 'Independent';
 }
 
+// A busy or broken Overpass server can answer 200 with an XHTML error page instead of JSON
+// ("runtime error: ...", "too many requests"). Read it as text so that counts as a failed mirror.
+function parseOverpass(text, url) {
+  if (text.trimStart().startsWith('{')) return JSON.parse(text).elements || [];
+  const plain = text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+  const reason = plain.match(/(?:Error|runtime error|rate_limited)[^.]*\.?/i)?.[0] || 'returned an error page instead of data';
+  throw new Error(`${new URL(url).host}: ${reason.trim().slice(0, 140)}`);
+}
+
 async function overpass(query, timeout) {
-  let lastErr;
+  const errors = [];
   for (const url of MIRRORS) {
     try {
-      const d = await request('overpass', url, {
-        method: 'POST', body: `data=${encodeURIComponent(query)}`, timeout, retries: 0,
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      const text = await request('overpass', url, {
+        as: 'text', method: 'POST', body: `data=${encodeURIComponent(query)}`, timeout, retries: 0,
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
       });
-      return d.elements || [];
-    } catch (err) { lastErr = err; }
+      return parseOverpass(text, url);
+    } catch (err) { errors.push(err.message.slice(0, 160)); }
   }
-  throw lastErr;
+  throw new Error(`all Overpass servers failed (${errors.join(' | ')})`);
 }
 
 const toStation = (e) => {
