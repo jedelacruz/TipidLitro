@@ -471,6 +471,12 @@ export async function chat({ message, history = [], context = {} }, user = null)
     }
   }
   if (!req || !INTENTS.includes(req.intent)) req = ruleExtract(text);
+  else if (req.intent === 'out_of_scope') {
+    // Gemini sometimes calls a short, messy question off-topic ("vios 10km/l, A to B, rough estimate").
+    // If the rules find a real request in it, use theirs instead of refusing.
+    const rules = ruleExtract(text);
+    if (rules.intent !== 'out_of_scope' && rules.intent !== 'help') req = { ...rules, language: req.language || rules.language };
+  }
 
   let facts;
   try { facts = await computeFacts(req, context || {}, user); } catch (err) { facts = { error: err.message }; }
