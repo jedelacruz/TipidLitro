@@ -156,7 +156,15 @@ export async function priceFor({ region = 'NCR', city = null, product = 'RON91',
   }
   if (region !== 'NCR') {
     const ncrWeek = await latestWeek('NCR', asOf);
-    if (ncrWeek) lookups.push({ region: 'NCR', week: ncrWeek, area: 'ALL', brand: 'ALL', basis: `NCR common price (no ${region} data for this product)`, fallback: true });
+    // A regional report much older than NCR's is out of date (prices can move ₱20/L in two months),
+    // so this week's NCR price is closer to what the pump charges now. Say so in the basis.
+    const regionTooOld = regionWeek && ncrWeek && daysBetween(regionWeek, ncrWeek) > STALE_DAYS;
+    const ncr = ncrWeek && {
+      region: 'NCR', week: ncrWeek, area: 'ALL', brand: 'ALL', fallback: true,
+      basis: regionTooOld ? `NCR common price (latest ${region} report is from ${regionWeek}, too old to use)` : `NCR common price (no ${region} data for this product)`,
+    };
+    if (ncr && regionTooOld) lookups.unshift(ncr);
+    else if (ncr) lookups.push(ncr);
   }
   const products = product === 'RON97_100' ? ['RON97_100', 'RON97', 'RON100'] : [product];
   for (const l of lookups) {

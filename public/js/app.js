@@ -137,7 +137,8 @@ export function renderUserBox() {
   const initials = state.user.name.split(/\s+/).map((s) => s[0]).join('').slice(0, 2).toUpperCase();
   box.append(h('div', { class: 'user-chip' },
     dropdown(h('button', { class: 'avatar', type: 'button', title: state.user.name, 'aria-label': `Account menu for ${state.user.name}` }, initials), (menu, close) => {
-      menu.append(
+      // h() skips null children; the browser's own append() would print the text "null" (admin link for non-admins).
+      menu.append(...[
         h('div', { class: 'who' }, h('b', null, state.user.name), h('small', null, state.user.email)),
         h('hr'),
         h('a', { href: '#/garage', onClick: close }, icon('car'), 'My Garage'),
@@ -148,7 +149,8 @@ export function renderUserBox() {
           await api('/auth/logout', { method: 'POST' });
           state.user = null; renderUserBox(); emit('auth'); toast('Signed out');
           if (['garage', 'admin'].includes(currentRoute)) render();
-        } }, icon('x'), 'Sign out'));
+        } }, icon('x'), 'Sign out'),
+      ].filter(Boolean));
     }, { align: 'right' })));
 }
 

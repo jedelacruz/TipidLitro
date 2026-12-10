@@ -1041,6 +1041,8 @@ body[data-route="signin"] main, body[data-route="signup"] main { max-width: none
 
 /* ---------- menus, notifications, history ---------- */
 .menu-wrap { position: relative; display: inline-block; }
+/* An open header menu must cover "Ask Litro" (1500) and the bottom tabs (1400), which sit above the top bar (1100). */
+.topbar:has(.menu) { z-index: 1700; }
 .menu { position: absolute; z-index: 1300; top: calc(100% + 8px); left: 0; min-width: 250px; background: var(--card); border: 1px solid var(--hairline); border-radius: var(--r-md); box-shadow: var(--float); padding: 6px; animation: pop-in var(--dur-base) var(--ease-out); transform-origin: top left; }
 .menu.right { left: auto; right: 0; transform-origin: top right; }
 .menu a, .menu button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 10px 12px; min-height: 44px; border-radius: 10px; color: var(--text); font: inherit; font-size: var(--fs-sm); font-weight: 500; background: none; border: 0; cursor: pointer; text-decoration: none; }

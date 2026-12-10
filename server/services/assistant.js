@@ -7,7 +7,7 @@ import { searchPlaces } from '../integrations/geocode.js';
 import { NEWS_CATEGORIES, latestNews } from '../integrations/news.js';
 import { PRODUCTS, REGIONS } from '../integrations/doe.js';
 import { config } from '../config.js';
-import { addDays, isoDate, manilaDate, monthIndex, nowSql, round } from '../lib/util.js';
+import { addDays, daysBetween, isoDate, manilaDate, monthIndex, nowSql, round } from '../lib/util.js';
 import { getForecast } from './forecast.js';
 import { adjustments, latestWeek, priceFor, regionSummary } from './prices.js';
 import { estimateTrip, resolveVehicle, unitOf } from './trip.js';
@@ -39,6 +39,10 @@ export function asOfFromText(t) {
 
 // keyword -> preset slug (order matters: specific before generic)
 const VEHICLE_WORDS = [
+  // Electric models first: "e-jeepney" / "e-trike" would otherwise match "jeepney" / "trike".
+  [/\b(byd )?dolphin\b/, 'byd-dolphin'], [/\b(byd )?atto ?3\b|\bbyd atto\b/, 'byd-atto3'], [/\bnissan leaf\b/, 'nissan-leaf'],
+  [/\be-?jeep(ney)?\b/, 'e-jeepney'], [/\be-?trike\b/, 'e-trike'], [/\be-?(scooter|bike|motor\w*)\b|\belectric (scooter|motor\w*)\b/, 'e-scooter'],
+  [/\b(electric car|ev)\b/, 'byd-dolphin'],
   [/\bmodern (puj|jeep\w*)/, 'modern-jeepney'], [/\bjeep(ney)?\b|\bdyip\b/, 'jeepney-traditional'],
   [/\bclick\b/, 'honda-click-125'], [/\bbeat\b/, 'honda-beat'], [/\bmio\b/, 'yamaha-mio-125'], [/\bn-?max\b/, 'yamaha-nmax-155'],
   [/\btmx\b/, 'honda-tmx-125'], [/\b(adv|pcx)\b/, 'honda-adv-160'], [/\braider\b/, 'suzuki-raider-150'],
@@ -114,15 +118,26 @@ export function ruleExtract(message) {
   const toOnly = m.match(new RegExp(`\\b(?:to|papunta(?:ng)?(?:\\s+sa)?|going to)\\s+(.+?)${stopWords}`, 'i'));
   const rev = tripTlRev || tripEnRev;
   const trip = tripEn || tripTl || (rev ? [rev[0], rev[2], rev[1]] : null) || bareTrip(m, out, stopWords);
+  // "Is a station ₱2 cheaper but 3 km away worth it for 30 liters?"
+  let detour = null;
+  const diff = t.match(/(?:₱|php|\bp)\s?(\d+(?:\.\d+)?)\s*(?:\/\s*l\w*|per lit\w*|kada litro)?\s*(?:cheaper|mas mura|less|lower|mura)|(\d+(?:\.\d+)?)\s*(?:pesos?|piso)\s*(?:\/\s*l\w*|per lit\w*)?\s*(?:cheaper|mas mura|less|lower)/);
+  const far = t.match(/(\d+(?:\.\d+)?)\s*(?:km|kilometers?|kilometro)\s*(?:away|farther|further|more|extra|detour|layo|mas malayo|out of the way)/);
+  if (diff && far && /\b(cheaper|mas mura|mura|worth|sulit)\b/.test(t)) {
+    const liters = t.replace(kmpl?.[0] || '\u0000', ' ').match(/(\d+(?:\.\d+)?)\s*(?:l|liters?|litro)\b/);
+    detour = { price_difference: +(diff[1] || diff[2]), detour_km: +far[1], liters_to_buy: liters ? +liters[1] : null };
+  }
 
   if (out.as_of_date && !trip && (out.product || /\b(price|prices|presyo|how much|magkano|gas|gasolina|diesel|krudo)\b/.test(t))) out.intent = 'price_lookup';
   else if (/\b(forecast|next week|susunod na linggo|predict|hula|tataas ba|bababa ba|will (gas|diesel|prices?|fuel)|rollback ba|oil price hike)\b/.test(t) && !trip) out.intent = 'forecast';
   else if (trip) { out.intent = 'trip_cost'; out.origin = trimPlace(trip[1]) || trip[1].trim(); out.destination = trimPlace(trip[2]) || trip[2].trim(); }
+  else if (detour) { out.intent = 'detour'; Object.assign(out, detour); }
+  else if (/\b(fuel log|my (spending|fill-?ups?|consumption)|(did|have) (i|we) spen[dt]|i spent|spent (this|last)|gastos ko|nagastos (ko|namin))\b/.test(t)) out.intent = 'fuel_log_summary';
   else if (out.budget_php && /\b(budget|aabot|how far|gaano kalayo|kaya|reach|makakarating|range|layo)\b/.test(t)) out.intent = 'budget_range';
   else if (/\b(news|balita|headlines?|bakit|why)\b/.test(t)) out.intent = 'news';
   else if (/\b(compare|vs\.?|versus|mas tipid|which is cheaper|alin ang)\b/.test(t) && out.vehicles.length >= 2) out.intent = 'compare_vehicles';
   else if (toOnly && /\b(magkano|how much|cost|gastos|gagastusin|liters?|litro)\b/.test(t)) { out.intent = 'trip_cost'; out.destination = toOnly[1].trim(); out.use_current_location_as_origin = true; }
-  else if (out.distance_km && (out.km_per_liter || out.vehicle) && /\b(magkano|how much|cost|gastos|liters?|litro|fuel)\b/.test(t)) out.intent = 'trip_cost';
+  // "40 km by jeepney": a distance plus a vehicle is already a cost question.
+  else if (out.distance_km && (out.km_per_liter || out.vehicle)) out.intent = 'trip_cost';
   else if (/\b(price|prices|presyo|per liter|kada litro|how much is|magkano (ang|na ang|ba ang)|pump)\b/.test(t) || (out.product && /\b(magkano|how much)\b/.test(t))) out.intent = 'price_lookup';
   else if (/\b(fuel log|my spending|gastos ko|my consumption)\b/.test(t)) out.intent = 'fuel_log_summary';
   else if (/\b(hi|hello|help|tulong|kumusta|what can you do|ano kaya mo)\b/.test(t)) out.intent = 'help';
@@ -333,8 +348,17 @@ async function computeFacts(req, ctx, user) {
       let city = null;
       if (req.city) { const p = await priceFor({ region, city: req.city, product: req.product || 'RON91' }); if (p && p.area !== 'ALL') city = { area: p.area, product: p.productLabel, common: p.price, min: p.min, max: p.max }; }
       const adj = (await adjustments(1))[0] || null;
+      // A regional report weeks older than NCR's is out of date: say so and show this week's NCR price next to it.
+      let outdated = null;
+      if (region !== 'NCR') {
+        const ncr = await regionSummary('NCR');
+        if (ncr.weekStart && daysBetween(summary.weekStart, ncr.weekStart) > 14) {
+          outdated = { reportWeek: summary.weekStart, ncrWeek: ncr.weekStart, ncr: ncr.products.filter((p) => !req.product || p.product === req.product).map((p) => ({ product: p.label, common: p.common })),
+            note: `This is DOE's latest ${region} report, from ${weekLabel(summary.weekStart)}. Prices have changed since then; this week's NCR prices are shown for comparison.` };
+        }
+      }
       return {
-        type: 'prices', region, week: `${summary.weekStart} to ${summary.weekEnd}`, estimatedRegional: summary.estimated,
+        type: 'prices', region, week: `${summary.weekStart} to ${summary.weekEnd}`, estimatedRegional: summary.estimated, outdated,
         prices: prods.map((p) => ({ product: p.label, common: p.common, min: p.min, max: p.max, changeVsLastWeek: p.change })),
         city, latestAdjustment: adj ? { effective: adj.weekStart, gasoline: adj.GASOLINE, diesel: adj.DIESEL, kerosene: adj.KEROSENE } : null,
       };
@@ -361,10 +385,11 @@ async function computeFacts(req, ctx, user) {
       for (const slug of [...new Set(slugs)]) {
         let v; try { v = await resolveVehicle({ presetSlug: slug }, user); } catch { continue; }
         if (!v.slug) continue;
-        const price = await priceFor({ region, product: v.product });
+        // EVs have no pump price: energyPrice gives them the electricity rate per kWh.
+        const price = await energyPrice(v, v.product, region);
         if (!price) continue;
         const liters = km / v.kmplStated;
-        rows.push({ vehicle: v.name, kmpl: round(v.kmplStated, 1), product: PRODUCTS[v.product], pricePerLiter: price.price, liters: round(liters, 2), cost: round(liters * price.price, 2) });
+        rows.push({ vehicle: v.name, unit: unitOf(v.fuelType), kmpl: round(v.kmplStated, 1), product: price.label, pricePerLiter: price.price, liters: round(liters, 2), cost: round(liters * price.price, 2) });
       }
       if (rows.length < 2) return { error: 'Name at least two vehicles to compare, e.g. "Vios vs Click for 50 km".' };
       return { type: 'compare', distanceKm: km, distanceAssumed: !req.distance_km, region, rows: rows.sort((a, b) => a.cost - b.cost) };
@@ -429,6 +454,7 @@ function templateReply(f, lang) {
       const lines = [`DOE ${f.region} pump prices (${f.week})${f.estimatedRegional ? ' — computed from the field office report' : ''}:`];
       for (const p of f.prices) lines.push(`• ${p.product}: ${peso(p.common)} (range ${peso(p.min)}–${peso(p.max)})${p.changeVsLastWeek ? ` ${p.changeVsLastWeek > 0 ? '▲' : '▼'}${Math.abs(p.changeVsLastWeek).toFixed(2)}` : ''}`);
       if (f.city) lines.push(`• ${f.city.area} ${f.city.product}: ${peso(f.city.common)}`);
+      if (f.outdated) { lines.push(`⚠️ ${f.outdated.note}`); for (const p of f.outdated.ncr) lines.push(`• NCR ${p.product}, week of ${weekLabel(f.outdated.ncrWeek)}: ${peso(p.common)}`); }
       if (f.latestAdjustment) lines.push(`Latest adjustment (${weekLabel(f.latestAdjustment.effective)}): gasoline ${fmtAdj(f.latestAdjustment.gasoline)}, diesel ${fmtAdj(f.latestAdjustment.diesel)}`);
       return lines.join('\n');
     }
@@ -443,9 +469,9 @@ function templateReply(f, lang) {
     case 'news':
       return f.headlines.length ? [`${tl ? 'Mga balita tungkol sa' : 'Latest on'} ${f.topic}:`, ...f.headlines.map((h) => `• ${h.title}${h.source ? ` — ${h.source}` : ''}`)].join('\n') : 'No recent headlines stored yet.';
     case 'compare':
-      return [`${f.distanceKm} km${f.distanceAssumed ? ' (example distance)' : ''} in ${f.region}:`, ...f.rows.map((r, i) => `${i === 0 ? '🏆' : '•'} ${r.vehicle}: ${r.liters} L → ${peso(r.cost)}`)].join('\n');
+      return [`${f.distanceKm} km${f.distanceAssumed ? ' (example distance)' : ''} in ${f.region}:`, ...f.rows.map((r, i) => `${i === 0 ? '🏆' : '•'} ${r.vehicle}: ${r.liters} ${r.unit === 'kWh' ? 'kWh' : 'L'} → ${peso(r.cost)}`)].join('\n');
     case 'detour':
-      return `${f.worthIt ? '✅ Worth it' : '❌ Not worth it'}: saving ${peso(f.grossSavings)} on ${f.litersToBuy} L, but the ${f.detourKmEachWay} km detour (each way) burns ~${f.extraFuelLiters} L (${peso(f.extraFuelCost)}). Net: **${peso(f.netSavings)}**. Break-even at ${f.breakEvenLiters} L.`;
+      return `${f.worthIt ? '✅ Worth it' : '❌ Not worth it'}: saving ${peso(f.grossSavings)} on ${f.litersToBuy} L, but the ${f.detourKmEachWay} km detour (each way) burns ~${f.extraFuelLiters} L (${peso(f.extraFuelCost)}). Net: **${f.netSavings < 0 ? `you lose ${peso(-f.netSavings)}` : `you save ${peso(f.netSavings)}`}**. Break-even at ${f.breakEvenLiters} L.`;
     case 'fuel_log':
       return `This month: ${f.monthFillUps} fill-ups, ${f.monthLiters} L, ${peso(f.monthSpend)}${f.monthlyBudget ? ` of your ${peso(f.monthlyBudget)} budget` : ''}.`;
     case 'out_of_scope':
